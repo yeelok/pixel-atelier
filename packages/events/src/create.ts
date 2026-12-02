@@ -1,6 +1,9 @@
-import { ulid } from 'ulid';
+import { monotonicFactory } from 'ulid';
 
 import { FactoryEvent, type EventData, type EventOf, type EventType } from './events.js';
+
+/** Monotonic: ids from the same millisecond still sort in creation order (SSE catch-up relies on it). */
+const ulid = monotonicFactory();
 
 export type EventContext = {
   runId?: string;

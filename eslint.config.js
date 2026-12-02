@@ -13,7 +13,9 @@ export default defineConfig(
     languageOptions: {
       globals: { ...globals.node },
       parserOptions: {
-        projectService: true,
+        projectService: {
+          allowDefaultProject: ['*.config.ts', 'apps/*/*.config.ts', 'apps/*/*.config.mjs'],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },

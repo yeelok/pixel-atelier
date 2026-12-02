@@ -1,6 +1,16 @@
 import { z } from 'zod';
 
-import { AgentRole, AgentStatus, AgentId, Gate, Stage, Ulid } from './primitives.js';
+import {
+  AgentRole,
+  AgentStatus,
+  AgentId,
+  ArtifactKind,
+  Gate,
+  NotificationKind,
+  RunKind,
+  Stage,
+  Ulid,
+} from './primitives.js';
 
 /** Fields every event carries (architecture overview §5). */
 const envelope = {
@@ -18,16 +28,51 @@ export const RunCreated = event(
   'run.created',
   z.object({
     title: z.string().min(1),
-    kind: z.enum(['greenfield', 'feature']),
+    kind: RunKind,
     repoUrl: z.string().min(1).optional(),
   }),
 );
 
-export const RunStageChanged = event('run.stage_changed', z.object({ from: Stage, to: Stage }));
+export const RunStageChanged = event(
+  'run.stage_changed',
+  z.object({ from: Stage, to: Stage, reason: z.string().optional() }),
+);
+
+/** Time and usage a run has spent so far (FR-015). Totals, not deltas. */
+export const RunUsageUpdated = event(
+  'run.usage_updated',
+  z.object({
+    costUsd: z.number().nonnegative(),
+    durationMs: z.int().nonnegative(),
+    turns: z.int().nonnegative(),
+    inputTokens: z.int().nonnegative(),
+    outputTokens: z.int().nonnegative(),
+  }),
+);
+
+export const ArtifactCreated = event(
+  'artifact.created',
+  z.object({ artifactId: Ulid, kind: ArtifactKind, title: z.string().min(1) }),
+);
+
+export const NotificationCreated = event(
+  'notification.created',
+  z.object({ notificationId: Ulid, kind: NotificationKind, title: z.string().min(1) }),
+);
+
+export const PreviewReady = event(
+  'preview.ready',
+  z.object({ url: z.url(), port: z.int().min(1).max(65535) }),
+);
 
 export const AgentStatusChanged = event(
   'agent.status_changed',
-  z.object({ status: AgentStatus, reason: z.string().optional() }),
+  z.object({
+    status: AgentStatus,
+    reason: z.string().optional(),
+    /** What the agent is working on, e.g. "Writing the spec". */
+    task: z.string().optional(),
+  }),
 );
 
 export const AgentToolUsed = event(
@@ -90,6 +135,10 @@ export const DeploySucceeded = event(
 export const FactoryEvent = z.discriminatedUnion('type', [
   RunCreated,
   RunStageChanged,
+  RunUsageUpdated,
+  ArtifactCreated,
+  NotificationCreated,
+  PreviewReady,
   AgentStatusChanged,
   AgentToolUsed,
   AgentOutput,

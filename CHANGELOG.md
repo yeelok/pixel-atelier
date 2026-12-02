@@ -17,6 +17,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - GitHub token for repo creation and PR open/merge via the API, orchestrator-only (NFR-014). Q-012 closed (2026-12-03).
 - ADR-0003 accepted; git repository initialised with .gitignore, .editorconfig, .gitattributes and monorepo folder skeleton (2026-12-03).
 - pnpm + Turborepo workspace: shared tsconfig (`@pixel-atelier/config`), ESLint (strict type-checked) + Prettier, Vitest, GitHub Actions CI; `@pixel-atelier/events` with zod schemas for all event types and tests (2026-12-03).
+- Orchestrator core (`apps/orchestrator`): Drizzle schema + migration, XState run machine and `PipelineEngine` (gates, rework loops, pause/resume/stop, restart recovery), in-memory and pg-boss job queues, agent roster, global usage-limit handling, watchdog (FR-018), Fastify REST API and SSE event stream (FR-022). ADR-0004 (2026-12-03).
+- `@pixel-atelier/runtime`: Claude Code CLI runtime with stream-json parser, auth policy (no API key in subscription mode), local and fake launchers (2026-12-03).
+- `@pixel-atelier/roles`: role system prompts, stage prompts, agent file conventions and the `pixel-atelier.json` app manifest (2026-12-03).
+- `@pixel-atelier/events`: REST contracts and new event types; event ids are now monotonic ULIDs (2026-12-03).
 
 ### Fixed
 - Docs consistency: architecture overview no longer mentions Gitea for the orchestrator; run lifecycle gains a terminal **Failed** state (owner stops a paused run) to match the `Stage` enum; FR-022 confirmed via ADR-0003; vision goals/non-goals/metrics tracked as Q-013 (2026-12-03).

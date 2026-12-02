@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","cwd":"/workspace","session_id":"s-2","tools":[],"model":"claude-sonnet-5-5"}
+{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1796313600,"rateLimitType":"five_hour"},"session_id":"s-2"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Claude usage limit reached."}]},"session_id":"s-2"}
+{"type":"result","subtype":"success","is_error":true,"duration_ms":300,"num_turns":1,"result":"Claude usage limit reached.","session_id":"s-2","total_cost_usd":0,"usage":{"input_tokens":0,"output_tokens":0}}

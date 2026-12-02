@@ -17,6 +17,10 @@ export const Stage = z.enum([
 ]);
 export type Stage = z.infer<typeof Stage>;
 
+/** Stages where an agent is working (the run holds a scheduler slot). */
+export const WorkStage = z.enum(['spec', 'design', 'build', 'review', 'deploy']);
+export type WorkStage = z.infer<typeof WorkStage>;
+
 /** The three human approval gates (FR-008). */
 export const Gate = z.enum(['spec', 'design', 'release']);
 export type Gate = z.infer<typeof Gate>;
@@ -36,3 +40,30 @@ export const Ulid = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/, 'must be a ULID
 export const AgentId = z
   .string()
   .regex(/^(temp-)?[a-z]+(-\d+)?$/, 'must be a role or temp hire id');
+
+/** Run kinds: a new app from an idea (FR-001) or a change to an existing repo (FR-002). */
+export const RunKind = z.enum(['greenfield', 'feature']);
+export type RunKind = z.infer<typeof RunKind>;
+
+/** Artifacts a run produces; shown in gate views and the run timeline. */
+export const ArtifactKind = z.enum([
+  'spec',
+  'design',
+  'plan',
+  'diff',
+  'review',
+  'tests',
+  'acceptance',
+  'log',
+]);
+export type ArtifactKind = z.infer<typeof ArtifactKind>;
+
+/** Inbox notification kinds (FR-019). */
+export const NotificationKind = z.enum([
+  'gate_ready',
+  'run_paused',
+  'run_failed',
+  'run_done',
+  'token_expiring',
+]);
+export type NotificationKind = z.infer<typeof NotificationKind>;

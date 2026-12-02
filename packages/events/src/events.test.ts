@@ -21,6 +21,11 @@ describe('createEvent', () => {
     expect(a.id < b.id).toBe(true);
   });
 
+  it('keeps ids ordered within the same millisecond', () => {
+    const ids = Array.from({ length: 50 }, () => createEvent('usage.resumed', {}, {}, FIXED).id);
+    expect([...ids].sort()).toEqual(ids);
+  });
+
   it('throws on invalid data', () => {
     expect(() =>
       // @ts-expect-error invalid gate name is also a compile-time error

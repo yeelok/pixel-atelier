@@ -1,0 +1,254 @@
+import {
+  CreateRunRequest,
+  Gate,
+  GateDecisionRequest,
+  type FactoryEvent,
+  type RunDetailDto,
+  type TestSummary,
+  type UsageDto,
+} from '@pixel-atelier/events';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import { z, ZodError } from 'zod';
+
+import type { AgentRoster } from '../agents/roster.js';
+import {
+  artifactDto,
+  deploymentDto,
+  gateDto,
+  projectDto,
+  runDto,
+  type Store,
+} from '../db/store.js';
+import type { EventBus } from '../events/bus.js';
+import { InvalidTransitionError, NotFoundError, type PipelineEngine } from '../pipeline/engine.js';
+import type { JobQueue } from '../scheduler/queue.js';
+import type { UsageState } from '../usage/usage.js';
+
+export type ServerDeps = {
+  store: Store;
+  engine: PipelineEngine;
+  bus: EventBus;
+  roster: AgentRoster;
+  usage: UsageState;
+  queue: JobQueue;
+  runtimeMode: UsageDto['runtime'];
+  concurrency: number;
+  /** Host or IP used in preview and app URLs (NFR-012). */
+  publicHost: string;
+  /** Extra routes (secrets, deployments actions) registered by later services. */
+  extend?: (app: FastifyInstance) => void;
+  logger?: boolean;
+  /** SSE heartbeat interval. */
+  heartbeatMs?: number;
+};
+
+const IdParams = z.object({ id: z.string().min(1) });
+
+export function buildServer(deps: ServerDeps): FastifyInstance {
+  const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 1_000_000 });
+  const { store, engine } = deps;
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof ZodError) {
+      return reply.status(400).send({ error: 'invalid request', details: err.issues });
+    }
+    if (err instanceof NotFoundError) return reply.status(404).send({ error: err.message });
+    if (err instanceof InvalidTransitionError)
+      return reply.status(409).send({ error: err.message });
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) return reply.status(status).send({ error: (err as Error).message });
+    app.log.error(err);
+    return reply.status(500).send({ error: 'internal error' });
+  });
+
+  app.get('/api/health', () => ({ ok: true }));
+
+  // ---------- projects ----------
+
+  app.get('/api/projects', async () => (await store.listProjects()).map(projectDto));
+
+  // ---------- runs ----------
+
+  app.get('/api/runs', async (req) => {
+    const q = z.object({ active: z.enum(['1', 'true']).optional() }).parse(req.query);
+    const rows = await store.listRuns({ activeOnly: q.active !== undefined });
+    return rows.map((r) => runDto(r, deps.publicHost));
+  });
+
+  app.post('/api/runs', async (req, reply) => {
+    const body = CreateRunRequest.parse(req.body);
+    const run = await engine.createRun(body);
+    return reply.status(201).send(runDto(run, deps.publicHost));
+  });
+
+  app.get('/api/runs/:id', async (req): Promise<RunDetailDto> => {
+    const { id } = IdParams.parse(req.params);
+    const run = await store.getRun(id);
+    if (!run) throw new NotFoundError('run not found');
+    const project = await store.getProject(run.projectId);
+    if (!project) throw new NotFoundError('project not found');
+    const [gates, artifacts] = await Promise.all([store.listGates(id), store.listArtifacts(id)]);
+    const testsArtifact = [...artifacts].reverse().find((a) => a.kind === 'tests');
+    return {
+      ...runDto(run, deps.publicHost),
+      project: projectDto(project),
+      gates: gates.map(gateDto),
+      artifacts: artifacts.map((a) => ({
+        id: a.id,
+        runId: a.runId,
+        kind: artifactDto(a).kind,
+        title: a.title,
+        stage: artifactDto(a).stage,
+        createdAt: a.createdAt.toISOString(),
+      })),
+      tests: testsArtifact ? parseTestSummary(testsArtifact.content) : null,
+    };
+  });
+
+  app.get('/api/runs/:id/artifacts/:artifactId', async (req) => {
+    const p = z.object({ id: z.string(), artifactId: z.string() }).parse(req.params);
+    const a = await store.getArtifact(p.artifactId);
+    if (a?.runId !== p.id) throw new NotFoundError('artifact not found');
+    return artifactDto(a);
+  });
+
+  app.get('/api/runs/:id/events', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    return store.eventsAfter(null, { runId: id });
+  });
+
+  app.post('/api/runs/:id/gates/:gate', async (req) => {
+    const p = z.object({ id: z.string(), gate: Gate }).parse(req.params);
+    const body = GateDecisionRequest.parse(req.body);
+    return runDto(await engine.decideGate(p.id, p.gate, body), deps.publicHost);
+  });
+
+  app.post('/api/runs/:id/pause', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    return runDto(await engine.pause(id), deps.publicHost);
+  });
+
+  app.post('/api/runs/:id/resume', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    return runDto(await engine.resume(id), deps.publicHost);
+  });
+
+  app.post('/api/runs/:id/stop', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    return runDto(await engine.stop(id), deps.publicHost);
+  });
+
+  // ---------- notifications (FR-019) ----------
+
+  app.get('/api/notifications', async (req) => {
+    const q = z.object({ unread: z.enum(['1', 'true']).optional() }).parse(req.query);
+    return store.listNotifications({ unreadOnly: q.unread !== undefined });
+  });
+
+  app.post('/api/notifications/read', async (req) => {
+    const body = z
+      .object({ ids: z.union([z.array(z.string()).max(500), z.literal('all')]) })
+      .parse(req.body);
+    await store.markNotificationsRead(body.ids);
+    return { ok: true };
+  });
+
+  // ---------- office ----------
+
+  app.get('/api/agents', () => deps.roster.list());
+
+  app.get('/api/usage', async (): Promise<UsageDto> => {
+    const limit = deps.usage.activeLimit();
+    return {
+      runtime: deps.runtimeMode,
+      concurrency: deps.concurrency,
+      activeRuns: engine.activeRunIds().length,
+      queueLength: await deps.queue.size('stage'),
+      limitHit: limit !== null,
+      resetsAt: limit?.toISOString() ?? null,
+      totalCostUsd: await store.totalCostUsd(),
+    };
+  });
+
+  app.get('/api/deployments', async () => (await store.listDeployments()).map(deploymentDto));
+
+  // ---------- event stream (FR-022) ----------
+
+  app.get('/api/events', async (req, reply) => {
+    const q = z
+      .object({ after: z.string().optional(), runId: z.string().optional() })
+      .parse(req.query);
+    const header = req.headers['last-event-id'];
+    const after = (typeof header === 'string' && header) || q.after || null;
+    await streamEvents(reply, deps, after, q.runId ?? null);
+  });
+
+  deps.extend?.(app);
+  return app;
+}
+
+async function streamEvents(
+  reply: FastifyReply,
+  deps: ServerDeps,
+  after: string | null,
+  runId: string | null,
+): Promise<void> {
+  reply.hijack();
+  const res = reply.raw;
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+  });
+  res.write('retry: 2000\n\n');
+
+  let lastId = after ?? '';
+  const write = (e: FactoryEvent) => {
+    if (e.id <= lastId) return;
+    if (runId && e.runId !== runId) return;
+    lastId = e.id;
+    res.write(`id: ${e.id}\nevent: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+  };
+
+  // Buffer live events while replaying the log so nothing is lost or duplicated.
+  const buffered: FactoryEvent[] = [];
+  let replaying = true;
+  const unsubscribe = deps.bus.subscribe((e) => {
+    if (replaying) buffered.push(e);
+    else write(e);
+  });
+  const heartbeat = setInterval(() => res.write(': ping\n\n'), deps.heartbeatMs ?? 15_000);
+  const close = () => {
+    clearInterval(heartbeat);
+    unsubscribe();
+  };
+  res.on('close', close);
+
+  try {
+    // When a client connects fresh, send only recent history (the office rebuilds from the API).
+    const backlog = await deps.store.eventsAfter(after, {
+      ...(runId && { runId }),
+      limit: after ? 5000 : 0,
+    });
+    for (const e of backlog) write(e as FactoryEvent);
+  } finally {
+    replaying = false;
+    for (const e of buffered) write(e);
+  }
+}
+
+function parseTestSummary(content: string): TestSummary | null {
+  try {
+    const v = JSON.parse(content) as Partial<TestSummary>;
+    return {
+      passed: v.passed ?? 0,
+      failed: v.failed ?? 0,
+      skipped: v.skipped ?? 0,
+      durationMs: v.durationMs ?? 0,
+      coveragePercent: v.coveragePercent ?? null,
+    };
+  } catch {
+    return null;
+  }
+}

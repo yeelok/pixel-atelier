@@ -1,0 +1,38 @@
+{
+  "name": "@pixel-atelier/orchestrator",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PixelAtelier orchestrator: pipeline, scheduler, runners, event bus, git and deploy services.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@pixel-atelier/events": "workspace:*",
+    "@pixel-atelier/git": "workspace:*",
+    "@pixel-atelier/roles": "workspace:*",
+    "@pixel-atelier/runtime": "workspace:*",
+    "dockerode": "5.0.1",
+    "drizzle-orm": "0.45.4",
+    "fastify": "5.12.8",
+    "pg": "8.23.1",
+    "pg-boss": "12.40.0",
+    "ulid": "3.0.2",
+    "xstate": "5.33.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@pixel-atelier/config": "workspace:*",
+    "@testcontainers/postgresql": "12.2.2",
+    "@types/dockerode": "4.0.2",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
+    "tsx": "4.23.15"
+  }
+}
