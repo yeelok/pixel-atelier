@@ -1,0 +1,292 @@
+import { createEvent, type AgentDto, type FactoryEvent, type RunDto } from '@pixel-atelier/events';
+import { describe, expect, it } from 'vitest';
+
+import { breakSpot, deskOf, folderSlot, iso, zoneOfStage, ZONES } from './layout.js';
+import { replaySchedule } from './replay.js';
+import {
+  applyEvent,
+  countdown,
+  daylight,
+  emptyOffice,
+  fromSnapshot,
+  removeAgent,
+  visibleBubble,
+  type OfficeState,
+} from './state.js';
+
+const RUN = '01M8VWVKTPVK08GTF20N29YVH1';
+const PROJECT = '01M8VWVKTFM2HDW6Q161T4KSKA';
+const ctx = { runId: RUN, projectId: PROJECT };
+
+const agent = (
+  id: string,
+  role: AgentDto['role'],
+  status: AgentDto['status'] = 'idle',
+): AgentDto => ({
+  id,
+  role,
+  status,
+  runId: null,
+  task: null,
+  temp: id.startsWith('temp-'),
+});
+
+const run = (stage: RunDto['stage'], extra: Partial<RunDto> = {}): RunDto => ({
+  id: RUN,
+  projectId: PROJECT,
+  title: 'Recipe box',
+  kind: 'greenfield',
+  input: 'x',
+  stage,
+  resumeStage: null,
+  pausedReason: null,
+  branch: null,
+  previewUrl: null,
+  usage: { costUsd: 0, durationMs: 0, turns: 0, inputTokens: 0, outputTokens: 0 },
+  createdAt: '2026-12-03T00:00:00.000Z',
+  updatedAt: '2026-12-03T00:00:00.000Z',
+  ...extra,
+});
+
+const play = (s: OfficeState, events: FactoryEvent[]) =>
+  events.reduce((acc, e) => applyEvent(acc, e), s);
+
+describe('office state from recorded events', () => {
+  it('moves a folder through the rooms and onto the owner desk at gates', () => {
+    let s = fromSnapshot({
+      agents: [agent('pm', 'pm'), agent('engineer', 'engineer')],
+      runs: [],
+      projects: [],
+      usage: null,
+      deployments: [],
+    });
+    s = applyEvent(s, createEvent('run.created', { title: 'Recipe box', kind: 'greenfield' }, ctx));
+    expect(s.folders[RUN]).toMatchObject({ zone: 'reception', atGate: false });
+
+    s = play(s, [
+      createEvent('run.stage_changed', { from: 'queued', to: 'spec' }, ctx),
+      createEvent(
+        'agent.status_changed',
+        { status: 'working', task: 'Writing the spec' },
+        { ...ctx, agentId: 'pm' },
+      ),
+      createEvent(
+        'agent.tool_used',
+        { tool: 'Write', summary: 'Writing spec.md' },
+        { ...ctx, agentId: 'pm' },
+      ),
+    ]);
+    expect(s.folders[RUN]?.zone).toBe('product');
+    expect(s.agents.pm).toMatchObject({ status: 'working', task: 'Writing the spec', runId: RUN });
+    expect(s.agents.pm?.monitor).toEqual(['> Writing spec.md']);
+
+    s = play(s, [
+      createEvent('run.stage_changed', { from: 'spec', to: 'gate_spec' }, ctx),
+      createEvent('gate.opened', { gate: 'spec' }, ctx),
+    ]);
+    expect(s.folders[RUN]).toMatchObject({ zone: 'owner', atGate: true });
+    expect(s.gateArrivals).toBe(1);
+
+    s = play(s, [
+      createEvent('gate.decided', { gate: 'spec', decision: 'approved' }, ctx),
+      createEvent('run.stage_changed', { from: 'gate_spec', to: 'design' }, ctx),
+    ]);
+    expect(s.folders[RUN]).toMatchObject({ zone: 'architecture', atGate: false });
+
+    s = play(s, [
+      createEvent('tests.result', { passed: 3, failed: 1, skipped: 0, durationMs: 10 }, ctx),
+    ]);
+    expect(s.ciLamp).toBe('red');
+
+    s = play(s, [
+      createEvent('deploy.succeeded', { url: 'http://vm:41001', port: 41001 }, ctx),
+      createEvent('run.stage_changed', { from: 'deploy', to: 'done' }, ctx),
+    ]);
+    expect(s.folders[RUN]).toBeUndefined();
+    expect(s.shipped).toEqual([{ runId: RUN, title: 'Recipe box', url: 'http://vm:41001' }]);
+    expect(s.celebrations).toHaveLength(1);
+  });
+
+  it('keeps a paused folder in the room it paused in', () => {
+    let s = fromSnapshot({
+      agents: [],
+      runs: [run('build')],
+      projects: [],
+      usage: null,
+      deployments: [],
+    });
+    s = applyEvent(
+      s,
+      createEvent('run.stage_changed', { from: 'build', to: 'paused', reason: 'stuck' }, ctx),
+    );
+    expect(s.folders[RUN]).toMatchObject({ zone: 'engineering', paused: true });
+    const snap = fromSnapshot({
+      agents: [],
+      runs: [run('paused', { resumeStage: 'build' })],
+      projects: [],
+      usage: null,
+      deployments: [],
+    });
+    expect(snap.folders[RUN]?.zone).toBe('engineering');
+  });
+
+  it('sends everyone to the break room on a usage limit and back after', () => {
+    let s = fromSnapshot({
+      agents: [agent('pm', 'pm'), agent('qa', 'qa')],
+      runs: [],
+      projects: [],
+      usage: null,
+      deployments: [],
+    });
+    s = play(s, [
+      createEvent('usage.limit_hit', { resetsAt: '2026-12-03T16:00:00.000Z' }, {}),
+      createEvent('agent.status_changed', { status: 'on_break' }, { agentId: 'pm' }),
+      createEvent('agent.status_changed', { status: 'on_break' }, { agentId: 'qa' }),
+    ]);
+    expect(s.usage.limitHit).toBe(true);
+    expect(Object.values(s.agents).map((a) => a.location)).toEqual(['break', 'break']);
+    s = play(s, [
+      createEvent('usage.resumed', {}, {}),
+      createEvent('agent.status_changed', { status: 'idle' }, { agentId: 'pm' }),
+    ]);
+    expect(s.usage.limitHit).toBe(false);
+    expect(s.agents.pm?.location).toBe('desk');
+  });
+
+  it('walks temp hires in and out', () => {
+    let s = emptyOffice();
+    s = applyEvent(
+      s,
+      createEvent('agent.hired', { role: 'engineer' }, { agentId: 'temp-engineer-1' }),
+    );
+    expect(s.agents['temp-engineer-1']).toMatchObject({
+      role: 'engineer',
+      temp: true,
+      location: 'desk',
+    });
+    s = applyEvent(
+      s,
+      createEvent('agent.released', { role: 'engineer' }, { agentId: 'temp-engineer-1' }),
+    );
+    expect(s.agents['temp-engineer-1']?.location).toBe('leaving');
+    expect(removeAgent(s, 'temp-engineer-1').agents).toEqual({});
+
+    // A snapshot that no longer lists a temp hire also sends it out.
+    const withTemp = applyEvent(
+      emptyOffice(),
+      createEvent('agent.hired', { role: 'qa' }, { agentId: 'temp-qa-1' }),
+    );
+    const after = fromSnapshot(
+      { agents: [], runs: [], projects: [], usage: null, deployments: [] },
+      withTemp,
+    );
+    expect(after.agents['temp-qa-1']?.location).toBe('leaving');
+  });
+
+  it('keeps bubbles and monitors across snapshot refreshes, and expires bubbles', () => {
+    let s = fromSnapshot({
+      agents: [agent('engineer', 'engineer', 'working')],
+      runs: [],
+      projects: [],
+      usage: null,
+      deployments: [],
+    });
+    s = applyEvent(
+      s,
+      createEvent(
+        'agent.tool_used',
+        { tool: 'Edit', summary: 'Editing page.tsx' },
+        { agentId: 'engineer' },
+      ),
+      1000,
+    );
+    s = applyEvent(
+      s,
+      createEvent('agent.output', { chunk: 'line a\nline b\n\nline c' }, { agentId: 'engineer' }),
+    );
+    const refreshed = fromSnapshot(
+      {
+        agents: [agent('engineer', 'engineer', 'working')],
+        runs: [],
+        projects: [],
+        usage: null,
+        deployments: [],
+      },
+      s,
+    );
+    const eng = refreshed.agents.engineer;
+    expect(eng?.monitor).toEqual(['> Editing page.tsx', 'line a', 'line b', 'line c']);
+    expect(eng && visibleBubble(eng, 2000)).toBe('Editing page.tsx');
+    expect(eng && visibleBubble(eng, 20_000)).toBeNull();
+  });
+
+  it('ignores events for unknown agents and runs', () => {
+    const s = emptyOffice();
+    expect(
+      applyEvent(
+        s,
+        createEvent('agent.status_changed', { status: 'working' }, { agentId: 'janitor' }),
+      ),
+    ).toBe(s);
+    expect(
+      applyEvent(s, createEvent('gate.decided', { gate: 'spec', decision: 'approved' }, ctx))
+        .folders,
+    ).toEqual({});
+  });
+});
+
+describe('layout', () => {
+  it('maps stages to rooms', () => {
+    expect(zoneOfStage('build')).toBe('engineering');
+    expect(zoneOfStage('gate_release')).toBe('owner');
+    expect(zoneOfStage('paused', 'review')).toBe('review');
+  });
+
+  it('places desks, break spots and folder slots inside their rooms', () => {
+    const inside = (p: { x: number; y: number }, z: keyof typeof ZONES) => {
+      const r = ZONES[z].rect;
+      return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+    };
+    expect(inside(deskOf('qa'), 'qa')).toBe(true);
+    expect(inside(deskOf('engineer', 1), 'engineering')).toBe(true);
+    for (let i = 0; i < 6; i++) expect(inside(breakSpot(i), 'break')).toBe(true);
+    for (let i = 0; i < 8; i++) expect(inside(folderSlot('reception', i), 'reception')).toBe(true);
+    expect(iso({ x: 1, y: 0 })).toEqual({ x: 32, y: 16 });
+  });
+});
+
+describe('clock and light', () => {
+  it('formats the usage countdown', () => {
+    const now = Date.parse('2026-12-03T14:30:00Z');
+    expect(countdown('2026-12-03T16:00:00Z', now)).toBe('1h 30m');
+    expect(countdown('2026-12-03T14:35:00Z', now)).toBe('5m');
+    expect(countdown('2026-12-03T14:00:00Z', now)).toBe('any moment');
+    expect(countdown(null, now)).toBeNull();
+  });
+
+  it('is dark at night and bright at noon', () => {
+    expect(daylight(new Date(2026, 11, 3, 0, 0))).toBe(0);
+    expect(daylight(new Date(2026, 11, 3, 12, 0))).toBeCloseTo(1);
+  });
+});
+
+describe('replay', () => {
+  it('orders events and squeezes long gaps', () => {
+    const t0 = new Date('2026-12-03T00:00:00Z');
+    const a = createEvent('run.created', { title: 'A', kind: 'greenfield' }, ctx, t0);
+    const b = createEvent(
+      'run.stage_changed',
+      { from: 'queued', to: 'spec' },
+      ctx,
+      new Date(t0.getTime() + 5000),
+    );
+    const c = createEvent('gate.opened', { gate: 'spec' }, ctx, new Date(t0.getTime() + 3_600_000));
+    const steps = replaySchedule([c, a, b], { speed: 10, maxGapMs: 1500 });
+    expect(steps.map((s) => s.event.type)).toEqual([
+      'run.created',
+      'run.stage_changed',
+      'gate.opened',
+    ]);
+    expect(steps.map((s) => s.delayMs)).toEqual([0, 500, 1500]);
+  });
+});

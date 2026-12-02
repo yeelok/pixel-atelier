@@ -1,0 +1,32 @@
+{
+  "name": "@pixel-atelier/office",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pixel-art 2.5D office view: pure state from the event stream, plus a PixiJS renderer (FR-021).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./renderer": {
+      "types": "./dist/renderer.d.ts",
+      "default": "./dist/renderer.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pixel-atelier/events": "workspace:*",
+    "pixi.js": "8.23.0"
+  },
+  "devDependencies": {
+    "@pixel-atelier/config": "workspace:*"
+  }
+}

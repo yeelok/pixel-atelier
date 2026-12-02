@@ -1,0 +1,25 @@
+# 0006. Office renderer: PixiJS without `@pixi/react`, state as a pure reducer
+
+- Status: Proposed (made during the overnight build, 2026-12-03; needs owner review)
+- Date: 2026-12-03
+- Related: ADR-0003 (amends its office-view row), FR-021, FR-022, Q-007, [office view concept](../product/office-view.md)
+
+## Context
+ADR-0003 picked PixiJS v8 via `@pixi/react` for the office view. Building it showed that almost everything on screen is driven by a stream of events, not by React props. Agents walk between desks, bubbles fade out, the clock ticks and folders glide between rooms. These are per-frame animations, which React's reconciler doesn't help with. The office also has to be testable and replayable from recorded events (FR-022, time-lapse replay) without a browser.
+
+## Options considered
+1. **`@pixi/react`** (ADR-0003). Declarative scene in JSX. Cons: it adds a dependency that must track both React 19 and Pixi 8. Animations still need imperative tickers. A re-render per event would rebuild props for the whole scene.
+2. **PixiJS used directly behind a small imperative class**, with React owning only the panels and controls around the canvas. Chosen.
+
+## Decision
+- `packages/office` has two parts:
+  - **State** (`state.ts`, `layout.ts`, `replay.ts`): pure functions that build an `OfficeState` from API snapshots and apply each `FactoryEvent`. No DOM and no Pixi, so they are unit-tested with recorded events, and replay is just feeding old events through the same reducer.
+  - **Renderer** (`@pixel-atelier/office/renderer`): an `OfficeRenderer` class that takes the latest state through `update(state)`, diffs it against what is on screen and animates the change. It uses plain PixiJS 8.
+- The web app lazy-loads the renderer, so Pixi stays out of the dashboard bundle and is never loaded during server rendering. Side panel, room jumps, follow mode, replay, sound and the 2D list view are React.
+- Art is placeholder geometry drawn with `Graphics` (iso boxes, simple people) until the sprite tool is chosen (Q-007). The renderer draws by role and zone, so swapping in a sprite manifest later only changes the drawing helpers.
+- Decorative layers (floor, night tint, LEDs, desks) set `eventMode = 'none'`. The stage is interactive for panning, and Pixi passes that mode down, so an overlay would otherwise swallow clicks on agents and folders.
+
+## Consequences
+- One fewer dependency, and no coupling to the `@pixi/react` release cycle.
+- Scene code is imperative and lives in one class (`renderer.ts`). It is not unit-tested, so it is checked in the browser and by the Playwright e2e test instead.
+- Ambient sound is off by default and remembered per browser, as the concept doc asks.

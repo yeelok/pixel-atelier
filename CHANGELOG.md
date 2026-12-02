@@ -28,6 +28,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
   - Gate reviews with inline comments on docs and diffs, AI review notes, preview link, and tests/coverage/spend.
   - Web Dockerfile and compose service.
   (2026-12-03)
+- Office view (`packages/office`, `/office`):
+  - PixiJS 2.5D floor driven by events: agents at desks with bubbles and monitors, folders moving between rooms, gate folders on your desk, break room and countdown, usage TV, temp hires, day/night, wall of fame.
+  - Side panel, follow and jump-to-room, 10x replay, optional chime, and a 2D list view.
+  - ADR-0006.
+  (2026-12-03)
 - `images/factory-runner` Dockerfile, orchestrator Dockerfile, `deploy/compose.yaml` with `.env.example`, and a VM setup guide. The orchestrator creates its Docker networks on start (2026-12-03).
 - Owner gate comments now reach agents as file:line (diffs) or quoted lines (docs) (2026-12-03).
 - Orchestrator config from env (`*_FILE` secrets), composition root, `main.ts`, PGlite dev database, fake agents that build a demo app (2026-12-03).

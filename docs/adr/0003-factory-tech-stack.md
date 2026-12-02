@@ -85,7 +85,7 @@ Adopt option 1 in every section:
 | Language | TypeScript (strict), Node.js LTS |
 | Repo | pnpm workspaces + Turborepo monorepo |
 | Dashboard | Next.js (App Router), React, Tailwind, shadcn/ui |
-| Office view | PixiJS v8 + `@pixi/react`, sprite manifest-driven |
+| Office view | PixiJS v8 + `@pixi/react`, sprite manifest-driven (ADR-0006 proposes plain PixiJS instead) |
 | Orchestrator | Fastify service, XState v5 pipeline machine |
 | Data + queue | PostgreSQL, Drizzle ORM, pg-boss |
 | Real-time | SSE event stream; REST commands; zod schemas shared in `packages/events` |

@@ -13,7 +13,7 @@ _Living log for the overnight MVP build on branch `claude/factory-mvp`. Newest f
 | 5 | GitProvider (GitHub) | Done (Octokit, mocked fetch in tests) |
 | 6 | Port allocator + deploy | Done (preview + deploy services, Docker and local containers) |
 | 7 | Web dashboard + gate views | Done (dashboard, run page, spec/design/release gates with inline comments) |
-| 8 | Office view (placeholder sprites) | Pending |
+| 8 | Office view (placeholder sprites) | Done (all six office slices; placeholder art drawn in code) |
 | 9 | Playwright e2e | Pending |
 
 ## Decisions made without the owner
@@ -35,6 +35,8 @@ Each links to an ADR or doc where it matters. Review these first.
 - One runner image for agents, checks, previews and deployed apps, so build and production use the same toolchain. The image is about 2 GB because of Chromium for QA.
 - Compose always passes the paths of optional secret files. A missing file means that integration is off, so one compose file serves every setup.
 - Without `DATABASE_URL` the orchestrator uses file-backed PGlite and an in-memory queue (development only).
+- **[ADR-0006](adr/0006-office-renderer.md)** (Proposed): the office uses PixiJS 8 directly, not `@pixi/react` as ADR-0003 said. Office state is a pure reducer over events, so it is unit-tested and replayed from recorded events. Art is placeholder geometry until Q-007 is decided. Sound is off by default.
+- The office shows one shared floor with colour-coded folders per project (not one floor per project).
 - Pinned `pg-boss` to **12.40.0** instead of 12.40.1: pnpm's minimum-release-age policy rejected the 2-day-old release, and I chose not to add a policy exception.
 
 ## Needs the owner
@@ -43,6 +45,17 @@ Each links to an ADR or doc where it matters. Review these first.
 2. **Q-007** (sprite tool) and **Q-013** (vision goals) are still open. The office uses placeholder blocks meanwhile.
 
 ## Log
+
+- 2026-12-03: Slice 8 committed.
+  - `packages/office`: pure office state from snapshots and events, room layout, time-lapse replay, and a PixiJS renderer.
+  - Renderer features:
+    - Rooms per stage, desks with live monitors, status lights and speech bubbles.
+    - Folders that move between rooms and glow on your desk at a gate.
+    - Break room and usage-reset countdown, usage TV, queue at reception, temp hires walking in and out.
+    - Day/night tint, CI lamp, wall of fame, confetti on deploy.
+    - Pan, zoom, follow an agent, jump to a room.
+  - `/office` page: side panel for agents, folders and your desk, which links to the gate. Also a chime when a gate opens (off by default), 10x replay of finished runs, and a 2D kanban/list toggle.
+  - Checked in the browser against fake agents: selection, gate link, list view and replay.
 
 - 2026-12-03: Slice 7 committed.
   - Next.js 16 dashboard:
