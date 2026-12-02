@@ -349,7 +349,7 @@ function OfficeCanvas({
       </div>
       <div
         ref={host}
-        className="relative h-[68vh] min-h-[420px] w-full overflow-hidden rounded-lg border border-line bg-[#2b2a33]"
+        className="relative aspect-[352/288] max-h-[80vh] min-h-[320px] w-full overflow-hidden rounded-lg border border-line bg-[#2b2a33]"
         data-testid="office-canvas"
       >
         {!ready && (

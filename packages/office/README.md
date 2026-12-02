@@ -1,18 +1,23 @@
 # packages/office
 
-The pixel-art 2.5D office view (FR-021), driven only by API snapshots and the event stream (FR-022). See [ADR-0006](../../docs/adr/0006-office-renderer.md).
+The top-down pixel-art office view (FR-021), driven only by API snapshots and the event stream (FR-022). See [ADR-0006](../../docs/adr/0006-office-renderer.md).
 
 - `@pixel-atelier/office` is pure and needs no DOM:
   - `fromSnapshot(snapshot, prev?)` builds the office from REST data.
   - `applyEvent(state, event)` applies one live event.
-  - `layout.ts` holds the rooms, desks and the isometric projection.
+  - `layout.ts` holds the rooms, desks and the top-down projection (16 px tiles).
+  - `sprites.ts` holds all the art as data:
+    - characters, furniture and folders as text pixel grids;
+    - procedural floors and the window wall;
+    - a 3×5 pixel font for name tags, bubbles and the TV.
   - `replaySchedule` / `playReplay` play a finished run back as a time-lapse.
 - `@pixel-atelier/office/renderer` is the PixiJS 8 `OfficeRenderer`:
   - `create(el, { onSelect, onAgentGone, reducedMotion })`.
   - Then `update(state)`, `select`, `follow`, `focusZone`, `fit` and `destroy`.
+  - It turns bitmaps into textures and scales the scene up with nearest-neighbour sampling.
   - Load it with a dynamic `import()` in the browser only.
 
-The art is placeholder geometry until the sprite tool is decided (Q-007).
+The look follows [pixtuoid](https://github.com/pixtuoid/pixtuoid) (owner's choice, S3-Q39), but every sprite here is original. To change a sprite, edit its grid in `sprites.ts`: each character is one pixel and `.` is transparent. Upper-case recolour letters (`H` hair, `S` skin, `T` shirt, `P` trousers, `F` folder) are filled per agent or project.
 
 ```bash
 pnpm --filter @pixel-atelier/office test

@@ -35,7 +35,7 @@ Each links to an ADR or doc where it matters. Review these first.
 - One runner image for agents, checks, previews and deployed apps, so build and production use the same toolchain. The image is about 2 GB because of Chromium for QA.
 - Compose always passes the paths of optional secret files. A missing file means that integration is off, so one compose file serves every setup.
 - Without `DATABASE_URL` the orchestrator uses file-backed PGlite and an in-memory queue (development only).
-- **[ADR-0006](adr/0006-office-renderer.md)** (Proposed): the office uses PixiJS 8 directly, not `@pixi/react` as ADR-0003 said. Office state is a pure reducer over events, so it is unit-tested and replayed from recorded events. Art is placeholder geometry until Q-007 is decided. Sound is off by default.
+- **[ADR-0006](adr/0006-office-renderer.md)** (Proposed): the office uses PixiJS 8 directly, not `@pixi/react` as ADR-0003 said. Office state is a pure reducer over events, so it is unit-tested and replayed from recorded events. All art is data in `sprites.ts`. Sound is off by default.
 - The office shows one shared floor with colour-coded folders per project (not one floor per project).
 - The Playwright suite runs the **built** orchestrator (fake agents, local sandbox, fresh PGlite) and web app. It is kept out of `pnpm check` (needs a browser, adds builds) and runs as its own `e2e` job in CI.
 - Pinned `pg-boss` to **12.40.0** instead of 12.40.1: pnpm's minimum-release-age policy rejected the 2-day-old release, and I chose not to add a policy exception.
@@ -47,6 +47,13 @@ Each links to an ADR or doc where it matters. Review these first.
 3. **Q-007** (sprite tool) and **Q-013** (vision goals) are still open. The office uses placeholder blocks meanwhile.
 
 ## Log
+
+- 2026-12-03: Office restyled to a top-down pixel office like pixtuoid, at the owner's request (S3-Q39–Q40). All sprites are our own.
+  - The window wall shows a skyline that follows the time of day, with a wall clock, usage TV, whiteboard, blueprint poster and a wall of fame.
+  - Floors are textured per room and divided by glass partitions. The hall has a lounge.
+  - Chibi agents sit at desks with name tags. They type when working, doze with a "Z" when idle, and show "?" or "!" when they need you or are stuck.
+  - Monitors glow by tool: blue for editing, orange for the shell, cyan for reading.
+  - Temp hires walk in and get their own desks. Gate folders sit on your desk with a halo.
 
 - 2026-12-03: Slice 9 committed. All nine slices are done.
   - `tests/e2e`: Playwright 1.65.1 suite (3 tests, about 25 s):

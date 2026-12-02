@@ -3,11 +3,11 @@
 _Status: Ideas (brainstorm) · Last updated: 2026-12-03 · Requirement: FR-021_
 
 > **Decided 2026-12-03:**
-> - Visual style: **pixel-art 2.5D isometric** (fixed camera angle, sprite-based). Leading tech candidate: PixiJS (to confirm in an ADR).
+> - Visual style: **top-down pixel art**, seen from slightly above, in the style of [pixtuoid](https://github.com/pixtuoid/pixtuoid): window wall with a city skyline, wooden desks, chibi characters with name tags (S3-Q39, replaces the earlier isometric 2.5D choice). Rendered with PixiJS ([ADR-0006](../adr/0006-office-renderer.md)).
 > - **One shared floor** for all projects; folders colour-coded per project.
 > - Roster: **fixed core team + temp hires**. The six core roles are always seated; temp engineers walk in when parallel work is allowed and leave when done (rare on Pro, NFR-009).
 > - MVP polish: **full** — all of §2–§5.
-> - Art: **AI-generated pixel-art sprites** (tool TBD, Q-007).
+> - Art: **our own original sprites**, stored as text pixel grids in `packages/office/src/sprites.ts` (S3-Q40). AI-generated sprites may replace them later (Q-007).
 
 An animated 2.5D/3D "virtual office" in the dashboard. Each agent is an employee at a desk, and you can see at a glance who is doing what, where each job is, and what needs you.
 
@@ -67,7 +67,7 @@ With Pro, usually **one agent works at a time**, so the office shows that honest
   - buttons: pause / resume / stop / give instruction
 - **Click a folder** → the job's timeline: stages done, time spent, artifacts (spec, ADRs, diff, preview URL).
 - **Click your desk's glowing folder** → opens the gate view (FR-012–FR-015) to approve or reject.
-- **Camera:** pan/zoom a fixed-angle isometric view (no rotation in pixel-art style), a "follow this agent" mode, and quick-jump buttons per zone.
+- **Camera:** pan/zoom a fixed top-down view (no rotation in pixel-art style), a "follow this agent" mode, and quick-jump buttons per zone.
 - **Time-lapse replay:** replay a finished run at 10× and watch the folder travel through the office. Fun, and good for debugging.
 - **Toggle to a plain 2D list/kanban view** for when you just want facts (accessibility, low-power devices).
 
@@ -103,7 +103,7 @@ Using Claude Code CLI `stream-json` output (ADR-0002) gives the tool-use events 
 
 ## 7. Decisions
 
-All open choices are decided (see top of file). Remaining question: which image tool generates the sprites (Q-007).
+All open choices are decided (see top of file). Remaining question: whether an image tool should replace the hand-made sprites (Q-007).
 
 ## 8. Suggested build order (all in MVP, delivered in slices)
 
@@ -118,7 +118,7 @@ All open choices are decided (see top of file). Remaining question: which image 
 
 - Fix a **style guide first**:
   - one palette (e.g. 32 colours)
-  - one tile size (e.g. 32×16 isometric floor tile, 32×48 characters)
+  - one tile size (the office uses 16×16 floor tiles and 12×17 characters, scaled up pixel for pixel)
   - consistent light direction
 - Generate base sprites, then **clean up and quantize** to the palette. Sprite sheets need consistent frames:
   - walk: 4 directions × 4 frames

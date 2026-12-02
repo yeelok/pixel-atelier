@@ -1,7 +1,7 @@
 import { createEvent, type AgentDto, type FactoryEvent, type RunDto } from '@pixel-atelier/events';
 import { describe, expect, it } from 'vitest';
 
-import { breakSpot, deskOf, folderSlot, iso, zoneOfStage, ZONES } from './layout.js';
+import { breakSpot, deskOf, folderSlot, toWorld, zoneOfStage, ZONES } from './layout.js';
 import { replaySchedule } from './replay.js';
 import {
   applyEvent,
@@ -248,10 +248,30 @@ describe('layout', () => {
       return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
     };
     expect(inside(deskOf('qa'), 'qa')).toBe(true);
-    expect(inside(deskOf('engineer', 1), 'engineering')).toBe(true);
+    const room = {
+      pm: 'product',
+      architect: 'architecture',
+      engineer: 'engineering',
+      qa: 'qa',
+      reviewer: 'review',
+      devops: 'ops',
+    } as const;
+    for (const role of Object.keys(room) as (keyof typeof room)[]) {
+      const r = ZONES[room[role]].rect;
+      // The core desk plus three temp hires per role fit in every room.
+      const seats = [0, 1, 2, 3].map((i) => deskOf(role, i));
+      for (const [i, a] of seats.entries()) {
+        // A desk is 1.5 tiles wide and stays inside its room.
+        expect(a.x - 0.75).toBeGreaterThanOrEqual(r.x);
+        expect(a.x + 0.75).toBeLessThanOrEqual(r.x + r.w);
+        expect(inside(a, room[role])).toBe(true);
+        for (const b of seats.slice(i + 1))
+          expect(Math.abs(a.x - b.x) >= 1.5 || Math.abs(a.y - b.y) >= 1.2).toBe(true);
+      }
+    }
     for (let i = 0; i < 6; i++) expect(inside(breakSpot(i), 'break')).toBe(true);
     for (let i = 0; i < 8; i++) expect(inside(folderSlot('reception', i), 'reception')).toBe(true);
-    expect(iso({ x: 1, y: 0 })).toEqual({ x: 32, y: 16 });
+    expect(toWorld({ x: 1, y: 2 })).toEqual({ x: 16, y: 32 });
   });
 });
 

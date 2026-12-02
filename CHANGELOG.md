@@ -33,6 +33,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
   - Side panel, follow and jump-to-room, 10x replay, optional chime, and a 2D list view.
   - ADR-0006.
   (2026-12-03)
+- The office view is now top-down pixel art in the style of pixtuoid, with original sprites, a pixel font, a window wall that follows the time of day, and monitor glow by tool. FR-021 and ADR-0006 updated (2026-12-03).
 - Playwright e2e suite (`tests/e2e`, `pnpm e2e`) and an `e2e` CI job: a run through all gates with a rework round, deploy, the office view and phone width (2026-12-03).
 - `images/factory-runner` Dockerfile, orchestrator Dockerfile, `deploy/compose.yaml` with `.env.example`, and a VM setup guide. The orchestrator creates its Docker networks on start (2026-12-03).
 - Owner gate comments now reach agents as file:line (diffs) or quoted lines (docs) (2026-12-03).

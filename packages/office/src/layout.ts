@@ -2,7 +2,8 @@ import type { AgentRole, Stage } from '@pixel-atelier/events';
 
 /**
  * The office floor plan (office-view.md §1): the pipeline laid out as rooms, so a job's folder
- * physically moves through the office. Coordinates are in floor tiles; (0,0) is the back corner.
+ * physically moves through the office. Seen from above at a slight angle: the window wall runs
+ * along the top, and coordinates are in floor tiles with (0,0) at the top-left of the floor.
  */
 export type ZoneId =
   | 'reception'
@@ -107,7 +108,7 @@ export const ROLE_LABEL: Record<AgentRole, string> = {
   devops: 'DevOps',
 };
 
-/** Shirt colours per role (placeholder art). */
+/** Shirt colours per role. */
 export const ROLE_COLOR: Record<AgentRole, number> = {
   pm: 0xd9480f,
   architect: 0x1971c2,
@@ -119,17 +120,28 @@ export const ROLE_COLOR: Record<AgentRole, number> = {
 
 const center = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
-/** Desk spot for an agent: core roles have fixed desks, temp hires sit beside them. */
+/**
+ * Where an agent sits, behind its desk. Core roles have a fixed desk; temp hires get desks in a
+ * row in front of it. Three temps per role fit in every room; a fourth starts a row that the
+ * shorter rooms can't hold.
+ */
 export function deskOf(role: AgentRole, tempIndex = 0): Point {
-  const c = center(ZONES[ROLE_ZONE[role]].rect);
-  if (tempIndex === 0) return { x: c.x - 0.5, y: c.y - 0.5 };
-  return { x: c.x + 0.8 * tempIndex, y: c.y + 0.6 };
+  const r = ZONES[ROLE_ZONE[role]].rect;
+  const c = center(r);
+  if (tempIndex === 0) return { x: c.x - 0.5, y: c.y - 0.6 };
+  const i = tempIndex - 1;
+  // Desks are 1.5 tiles wide; keep them off the glass partitions.
+  const margin = 0.9;
+  return {
+    x: r.x + margin + (i % 3) * ((r.w - 2 * margin) / 2),
+    y: c.y + 0.9 + Math.floor(i / 3) * 1.5,
+  };
 }
 
 /** Spots in the break room, one per agent, so they don't stand on each other. */
 export function breakSpot(i: number): Point {
   const r = ZONES.break.rect;
-  return { x: r.x + 1 + (i % 3) * 1.2, y: r.y + 1.2 + Math.floor(i / 3) * 1.4 };
+  return { x: r.x + 1 + (i % 3) * 1.2, y: r.y + 1.7 + Math.floor(i / 3) * 1.3 };
 }
 
 /** Folder slots in a zone, stacked in rows (the queue at reception, the owner's in-tray…). */
@@ -141,8 +153,12 @@ export function folderSlot(zone: ZoneId, i: number): Point {
 /** The owner's desk, where gate folders glow (FR-019). */
 export const OWNER_DESK: Point = { x: 10, y: 11.5 };
 
-/** Isometric projection: tile coordinates to screen pixels. */
-export const TILE = { w: 64, h: 32 };
-export function iso(p: Point): Point {
-  return { x: (p.x - p.y) * (TILE.w / 2), y: (p.x + p.y) * (TILE.h / 2) };
+/** Art pixels per floor tile. The renderer scales the whole scene up, pixel for pixel. */
+export const TILE = 16;
+/** Height of the window wall above the floor, in tiles. */
+export const WALL_TILES = 4;
+
+/** Tile coordinates to world (art) pixels: a plain top-down projection. */
+export function toWorld(p: Point): Point {
+  return { x: p.x * TILE, y: p.y * TILE };
 }

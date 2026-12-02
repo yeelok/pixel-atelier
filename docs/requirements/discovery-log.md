@@ -111,3 +111,13 @@ Owner accepted ADR-0002 (2026-12-03).
 | 38 | Repo creation & PRs (Q-012) | **Owner will create a GitHub token**, so PixelAtelier can create repos and open/merge PRs via the API. SSH is still used for push/pull |
 
 Owner accepted ADR-0003 (2026-12-03). Project moves from Discovery to Setup.
+
+## 2026-12-03 — Session 3 (office look)
+
+| # | Topic | Owner decision |
+|---|---|---|
+| 39 | Office look | "For the pixel office, I want it to look like [pixtuoid](https://github.com/pixtuoid/pixtuoid)": a **top-down pixel office** (seen from slightly above) with a window wall and city skyline, wooden desks, chibi characters with name tags, sofas and plants. Replaces the isometric 2.5D style |
+| 40 | Where the art comes from | **Our own art**: original sprites in the same style, stored as text pixel grids, not pixtuoid's sprites (pixtuoid is MIT; reusing its art was offered and declined). AI-generated sprites can replace them later (Q-007 stays open) |
+
+**Notes:** pixtuoid was used only as a style reference: its README and screenshots were read, not its code or sprite files. Changes FR-021's style wording; ADR-0006 updated.
+

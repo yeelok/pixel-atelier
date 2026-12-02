@@ -28,6 +28,8 @@ export type OfficeAgent = {
   bubbleAt: number;
   /** Last lines shown on the desk monitor. */
   monitor: string[];
+  /** The tool in use (Edit, Bash, Read…), which colours the monitor glow. */
+  tool: string | null;
   /** Where the agent is headed: its desk, the break room, or out the door. */
   location: 'desk' | 'break' | 'leaving';
 };
@@ -117,6 +119,7 @@ export function fromSnapshot(s: OfficeSnapshot, prev?: OfficeState): OfficeState
       bubble: old?.bubble ?? null,
       bubbleAt: old?.bubbleAt ?? 0,
       monitor: old?.monitor ?? [],
+      tool: old?.tool ?? null,
       location: a.status === 'on_break' ? 'break' : 'desk',
     };
   }
@@ -186,6 +189,7 @@ function newAgent(id: string): OfficeAgent | null {
     bubble: null,
     bubbleAt: 0,
     monitor: [],
+    tool: null,
     location: 'desk',
   };
 }
@@ -269,13 +273,14 @@ export function applyEvent(
         runId: e.data.status === 'idle' ? null : (e.runId ?? a.runId),
         location:
           e.data.status === 'on_break' ? 'break' : a.location === 'leaving' ? 'leaving' : 'desk',
-        ...(e.data.status === 'idle' && { bubble: null }),
+        ...(e.data.status === 'idle' && { bubble: null, tool: null }),
       }));
     case 'agent.tool_used':
       return withAgent(state, e.agentId, (a) => ({
         ...a,
         bubble: e.data.summary,
         bubbleAt: now,
+        tool: e.data.tool,
         monitor: pushMonitor(a.monitor, `> ${e.data.summary}`),
       }));
     case 'agent.output':
@@ -357,4 +362,14 @@ export function countdown(resetsAt: string | null, now: number): string | null {
 export function daylight(date: Date): number {
   const h = date.getHours() + date.getMinutes() / 60;
   return Math.max(0, Math.min(1, Math.sin(((h - 6) / 12) * Math.PI)));
+}
+
+/** Monitor glow per kind of tool: editing blue, shell orange, reading cyan, web violet. */
+export function toolGlow(tool: string | null): number {
+  if (!tool) return 0x69db7c;
+  if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) return 0x4dabf7;
+  if (/^(Bash|BashOutput|KillShell)$/.test(tool)) return 0xff922b;
+  if (/^(Read|Grep|Glob|LS)$/.test(tool)) return 0x3bc9db;
+  if (/^Web/.test(tool)) return 0xb197fc;
+  return 0x69db7c;
 }

@@ -1,8 +1,9 @@
-# 0006. Office renderer: PixiJS without `@pixi/react`, state as a pure reducer
+# 0006. Office renderer: PixiJS without `@pixi/react`, state as a pure reducer, art as data
 
 - Status: Proposed (made during the overnight build, 2026-12-03; needs owner review)
 - Date: 2026-12-03
 - Related: ADR-0003 (amends its office-view row), FR-021, FR-022, Q-007, [office view concept](../product/office-view.md)
+- Revised: 2026-12-03, top-down look and original sprites after owner feedback (S3-Q39–Q40)
 
 ## Context
 ADR-0003 picked PixiJS v8 via `@pixi/react` for the office view. Building it showed that almost everything on screen is driven by a stream of events, not by React props. Agents walk between desks, bubbles fade out, the clock ticks and folders glide between rooms. These are per-frame animations, which React's reconciler doesn't help with. The office also has to be testable and replayable from recorded events (FR-022, time-lapse replay) without a browser.
@@ -16,7 +17,13 @@ ADR-0003 picked PixiJS v8 via `@pixi/react` for the office view. Building it sho
   - **State** (`state.ts`, `layout.ts`, `replay.ts`): pure functions that build an `OfficeState` from API snapshots and apply each `FactoryEvent`. No DOM and no Pixi, so they are unit-tested with recorded events, and replay is just feeding old events through the same reducer.
   - **Renderer** (`@pixel-atelier/office/renderer`): an `OfficeRenderer` class that takes the latest state through `update(state)`, diffs it against what is on screen and animates the change. It uses plain PixiJS 8.
 - The web app lazy-loads the renderer, so Pixi stays out of the dashboard bundle and is never loaded during server rendering. Side panel, room jumps, follow mode, replay, sound and the 2D list view are React.
-- Art is placeholder geometry drawn with `Graphics` (iso boxes, simple people) until the sprite tool is chosen (Q-007). The renderer draws by role and zone, so swapping in a sprite manifest later only changes the drawing helpers.
+- **Look:** top-down pixel art seen from slightly above, in the style of pixtuoid, as the owner asked (S3-Q39). This replaces the first isometric placeholder. The window wall runs along the top, with the sky and city lights following the real time of day.
+- **Art as data** (`sprites.ts`): every sprite is a `Bitmap` built from a text pixel grid (characters, small props) or a few drawing primitives (desks, shelves, floors, the wall).
+  - It is all original art; pixtuoid's sprites were not used (S3-Q40).
+  - Recolour letters give each agent a hair, skin and trouser look from its id, and each project its folder colour.
+  - A 3×5 pixel font draws name tags, bubbles and the TV, so text stays crisp when scaled.
+  - The art is unit-tested and needs no DOM. Generated art (Q-007) can replace any single sprite later.
+- The scene is built in art pixels (16 px tiles) and scaled up with nearest-neighbour sampling, at whole-number scales where the screen allows.
 - Decorative layers (floor, night tint, LEDs, desks) set `eventMode = 'none'`. The stage is interactive for panning, and Pixi passes that mode down, so an overlay would otherwise swallow clicks on agents and folders.
 
 ## Consequences

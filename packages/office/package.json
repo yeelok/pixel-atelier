@@ -2,7 +2,7 @@
   "name": "@pixel-atelier/office",
   "version": "0.0.0",
   "private": true,
-  "description": "Pixel-art 2.5D office view: pure state from the event stream, plus a PixiJS renderer (FR-021).",
+  "description": "Top-down pixel-art office view: pure state from the event stream, original sprites, and a PixiJS renderer (FR-021).",
   "type": "module",
   "exports": {
     ".": {

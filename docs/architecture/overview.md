@@ -40,7 +40,7 @@ All of these run in a dedicated Proxmox VM as one `docker compose` stack, plus p
 flowchart TB
     subgraph browser[Owner's browser · LAN]
         ui[Dashboard<br/>Next.js + React]
-        office[Office view<br/>PixiJS pixel-art 2.5D]
+        office[Office view<br/>PixiJS top-down pixel art]
         ui --- office
     end
 
