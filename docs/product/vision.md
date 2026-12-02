@@ -9,10 +9,10 @@ Building software end to end is slow. The owner wants an AI-driven factory that 
 A single developer (the owner) — a personal tool to multiply their own output.
 
 ## Goals
-TBD
+TBD (Q-013)
 
 ## Non-goals
-TBD
+TBD (Q-013)
 
 ## Success metrics
-TBD
+TBD (Q-013)

@@ -75,7 +75,7 @@ flowchart TB
 | Container | Responsibility | Key reqs |
 |---|---|---|
 | **web** | Dashboard UI: submit work, gate views (rendered docs, diffs, preview link, test & usage summary), inbox, list/kanban view, office view. Stateless; proxies to the orchestrator. | FR-009, FR-012–015, FR-019, FR-021 |
-| **orchestrator** | Pipeline state machine, job queue, concurrency control, runner lifecycle, event bus, stuck detection, usage-limit pause/resume, Gitea + deploy integration. **The only component with Docker access.** | FR-001–008, FR-016, FR-018, FR-022, NFR-005, NFR-009 |
+| **orchestrator** | Pipeline state machine, job queue, concurrency control, runner lifecycle, event bus, stuck detection, usage-limit pause/resume, git (`GitProvider`) + deploy integration. **The only component with Docker access.** | FR-001–008, FR-016, FR-018, FR-022, NFR-005, NFR-009 |
 | **PostgreSQL** | Projects, runs, stages, gates, artifacts metadata, append-only event log, pg-boss queue tables. | — |
 | **Hosted git** (external) | GitHub by default, Bitbucket etc. via `GitProvider` adapters. Repos for generated and existing apps; a branch and pull request per run, merged after the release gate. | NFR-003, FR-002 |
 | **Port allocator** (in orchestrator) | Dashboard on a fixed port. Previews and apps get a random free port from a reserved range (41000–41999); app ports persist across restarts. No proxy or DNS. | FR-014, FR-007, NFR-012 |
@@ -154,14 +154,17 @@ stateDiagram-v2
     Review --> Paused
     Deploy --> Paused
     Paused --> Queued : resume (owner click or usage window reset)
+    Paused --> Failed : owner stops the run
 
     Done --> [*]
+    Failed --> [*]
 ```
 
 - **Greenfield (FR-001)** creates a new private repo on the git service (GitHub by default) at Design. **Feature on an existing repo (FR-002)** clones the owner's existing GitHub/Bitbucket repo and works on a branch, and Spec is scoped to the ticket.
 - **Build** is the "until green" loop (FR-016): Engineer and QA agents iterate inside the runner until tests pass, bounded only by the watchdog (FR-018).
 - **Done** requires the spec's acceptance criteria to be checked off with evidence: test names, screenshots (FR-020).
 - Gate rejections carry the owner's inline comments back into the stage prompt.
+- **Failed** is terminal: the owner stopped a paused run instead of resuming it. It raises a "run failed" notification (FR-019).
 
 ---
 

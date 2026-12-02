@@ -14,3 +14,4 @@
 | Q-010 | Pick the project name (shortlist in docs/product/naming.md) | 2026-12-03 | Closed | **PixelAtelier** (S2-Q35) |
 | Q-011 | Git service auth for generated apps: GitHub fine-grained PAT vs GitHub App; which account/org the repos go under; private by default? | 2026-12-03 | Closed | SSH keys per git service on the VM, set up by owner; no GitHub App (S2-Q36). API part → Q-012 |
 | Q-012 | SSH can clone/push but can't create repos or open/merge PRs. Use an API token (e.g. GitHub fine-grained PAT) for those, or skip PRs (merge locally, push to main after the release gate) and create repos by hand? | 2026-12-03 | Closed | GitHub token (owner-created) for repo creation and PR open/merge via API; SSH for git transport (S2-Q38, NFR-014) |
+| Q-013 | Product vision: what are the goals, non-goals and success metrics for PixelAtelier? (`docs/product/vision.md` still has these as TBD) | 2026-12-03 | Open | |

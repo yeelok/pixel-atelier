@@ -36,7 +36,7 @@ APIs/backends, then CLI tools, then mobile (FR-010/FR-011).
 | FR-019 | Notifications (gate ready, run paused/failed/done) shown as an inbox/badge in the dashboard only | Must | S1-Q17 | Confirmed |
 | FR-020 | Every spec produced at the requirements stage contains explicit acceptance criteria; a run is "done" only when they are all met and verified | Must | S1-Q20, Q-004 | Confirmed |
 | FR-021 | Dashboard includes an animated 2.5D/3D **office view**: each agent is an employee at a desk showing its current job and live activity; jobs move between stage zones; gates land on the owner's desk. Concept: [office-view.md](../product/office-view.md) | Must — pixel-art 2.5D, one shared floor, fixed team + temp hires, full polish, AI-generated sprites | S2-Q22–Q27 | Confirmed |
-| FR-022 | Orchestrator publishes a structured real-time event stream (agent status, tool use, stage changes, gates, usage limits) that all dashboard views consume | Must | S2-Q22, derived | Proposed |
+| FR-022 | Orchestrator publishes a structured real-time event stream (agent status, tool use, stage changes, gates, usage limits) that all dashboard views consume | Must | S2-Q22, derived; ADR-0003 | Confirmed — ADR-0003 accepted (SSE + zod schemas in `packages/events`) |
 
 ## 3. Non-functional requirements
 | ID | Category | Requirement | Source | Status |
