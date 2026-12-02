@@ -12,7 +12,7 @@ _Living log for the overnight MVP build on branch `claude/factory-mvp`. Newest f
 | 4 | `factory-runner` image | Done (image, orchestrator Dockerfile, `deploy/compose.yaml`, VM guide) |
 | 5 | GitProvider (GitHub) | Done (Octokit, mocked fetch in tests) |
 | 6 | Port allocator + deploy | Done (preview + deploy services, Docker and local containers) |
-| 7 | Web dashboard + gate views | Pending |
+| 7 | Web dashboard + gate views | Done (dashboard, run page, spec/design/release gates with inline comments) |
 | 8 | Office view (placeholder sprites) | Pending |
 | 9 | Playwright e2e | Pending |
 
@@ -29,6 +29,9 @@ Each links to an ADR or doc where it matters. Review these first.
 - **[ADR-0005](adr/0005-workspace-trust-and-sandbox.md)** (Proposed): agents' workspaces are untrusted. Work is fetched into a trusted bare mirror per project, and only the mirror pushes. Agent-written reports are read without following symlinks.
 - Stage executor: the PM, Architect and Engineer agents commit inside the sandbox. The orchestrator runs install/test/build itself and treats red checks as a retry with the log fed back. The review stage also runs CI and a Reviewer agent, and blocker/major findings send the run back to Build. The deploy stage merges (a GitHub PR squash when a token is set, otherwise a local fast-forward), deploys, and then has QA check every acceptance criterion against the running app.
 - `RUNTIME=fake` builds a real two-route Node app with scripted agents, so the dashboard can be demoed without Claude usage. It is the default runtime until a token is configured.
+- The dashboard reaches the orchestrator through a Next.js route handler that proxies `/api/*`, SSE included. The browser sees one origin, and the orchestrator URL stays server-side (`ORCHESTRATOR_URL`).
+- shadcn/ui (ADR-0003) is followed in spirit only: a few small Tailwind components in `components/ui.tsx` instead of the generator CLI. This avoids extra Radix dependencies for the MVP.
+- Inline comments on docs attach to the first line of each Markdown block, and diff comments to the raw diff line. The orchestrator turns both into file:line or quoted text for the agent.
 - One runner image for agents, checks, previews and deployed apps, so build and production use the same toolchain. The image is about 2 GB because of Chromium for QA.
 - Compose always passes the paths of optional secret files. A missing file means that integration is off, so one compose file serves every setup.
 - Without `DATABASE_URL` the orchestrator uses file-backed PGlite and an in-memory queue (development only).
@@ -40,6 +43,14 @@ Each links to an ADR or doc where it matters. Review these first.
 2. **Q-007** (sprite tool) and **Q-013** (vision goals) are still open. The office uses placeholder blocks meanwhile.
 
 ## Log
+
+- 2026-12-03: Slice 7 committed.
+  - Next.js 16 dashboard:
+    - New-run form, run list, inbox (FR-019), team, deployed apps, live status from SSE.
+    - Run page: pipeline stepper, pause/resume/stop, artifacts and live activity.
+    - Gate review: rendered docs with per-block comments (FR-012), diff with AI review notes and per-line comments (FR-013), preview link (FR-014), tests/coverage/spend (FR-015).
+  - Checked in the browser against a live orchestrator with fake agents: request changes, approve, deploy. Also checked phone width.
+  - Web Dockerfile and compose service added.
 
 - 2026-12-03: Slice 4 committed.
   - Runner image: Node 24, Claude Code 2.1.328, Playwright 1.65.1 with Chromium, uid 1000.

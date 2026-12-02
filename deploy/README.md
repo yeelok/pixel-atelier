@@ -1,6 +1,6 @@
 # deploy
 
-The factory stack for the dedicated VM (NFR-004): Postgres, the orchestrator and (from slice 7) the web dashboard. Run containers, previews and deployed apps are started by the orchestrator through the Docker socket, not by compose.
+The factory stack for the dedicated VM (NFR-004): Postgres, the orchestrator and the web dashboard. Run containers, previews and deployed apps are started by the orchestrator through the Docker socket, not by compose.
 
 ## One-time VM setup
 
@@ -50,7 +50,7 @@ Run everything below on the VM, as the user that owns `/srv/pixel-atelier` (uid 
    docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
    ```
 
-   The API is then on `http://<PUBLIC_HOST>:4000/api/health`. Previews and deployed apps get random ports in `PORT_RANGE` (default 41000–41999) on the same host (NFR-012). Open that range in the VM firewall for the LAN only.
+   The dashboard is then on `http://<PUBLIC_HOST>:3000` (NFR-008: LAN only, no login per the withdrawn NFR-010), and the API on `http://<PUBLIC_HOST>:4000/api/health`. Previews and deployed apps get random ports in `PORT_RANGE` (default 41000–41999) on the same host (NFR-012). Open that range in the VM firewall for the LAN only.
 
 ## Security notes
 
@@ -63,6 +63,7 @@ Run everything below on the VM, as the user that owns `/srv/pixel-atelier` (uid 
 ```bash
 pnpm install && pnpm build
 SANDBOX=local RUNTIME=fake pnpm --filter @pixel-atelier/orchestrator start
+pnpm --filter @pixel-atelier/web dev     # http://localhost:3000, proxies /api to :4000
 ```
 
 This setup uses file-backed PGlite in `./data` and an in-memory queue, and the scripted fake agents build a small demo app. `SANDBOX=local` gives no isolation, so use it only with the fake runtime or for short trusted experiments.

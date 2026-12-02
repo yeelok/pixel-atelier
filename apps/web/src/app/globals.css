@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #f6f5f2;
+  --color-panel: #ffffff;
+  --color-muted: #eeece7;
+  --color-line: #e1ded6;
+  --color-fg: #1f1d1a;
+  --color-fg-muted: #6b665d;
+  --color-accent: #3b5bdb;
+  --color-accent-fg: #ffffff;
+  --color-gate: #b25e09;
+  --color-good: #2b8a3e;
+  --color-bad: #c92a2a;
+  --color-warn: #a86f00;
+  --color-add: #e6f4ea;
+  --color-del: #fbe9e9;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #15161a;
+    --color-panel: #1c1d22;
+    --color-muted: #25262c;
+    --color-line: #31323a;
+    --color-fg: #ecebe8;
+    --color-fg-muted: #9a988f;
+    --color-accent: #7b93ff;
+    --color-accent-fg: #0d0f1a;
+    --color-gate: #f0a34a;
+    --color-good: #63c174;
+    --color-bad: #ff6b6b;
+    --color-warn: #f2c14e;
+    --color-add: #17301f;
+    --color-del: #3a1d1f;
+  }
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+}
+
+/* Rendered Markdown for specs, designs and ADRs (FR-012). */
+.prose-doc h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.prose-doc h2 {
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+.prose-doc h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.prose-doc ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.prose-doc ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.prose-doc code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--color-muted);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+.prose-doc pre {
+  background: var(--color-muted);
+  border-radius: 6px;
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+.prose-doc pre code {
+  background: none;
+  padding: 0;
+}
+.prose-doc table {
+  border-collapse: collapse;
+}
+.prose-doc th,
+.prose-doc td {
+  border: 1px solid var(--color-line);
+  padding: 0.25rem 0.5rem;
+}
+.prose-doc a {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
