@@ -1,0 +1,62 @@
+# PixelAtelier — Requirements
+
+_Status: Draft · Last updated: 2026-12-03_
+
+## 1. Scope
+### MVP (v0.1)
+End-to-end pipeline for a single user, covering all lifecycle stages with human approval gates:
+**Idea/ticket → Spec → Architecture & plan → Code & tests → Review & CI → Deploy**, operated from a web dashboard, running on self-hosted infrastructure, powered by Claude.
+
+**MVP done when:** the scope above works end to end — a run is "done" when its spec's acceptance criteria are met (FR-020); the factory MVP is done when this §1 scope is met.
+
+### Later
+APIs/backends, then CLI tools, then mobile (FR-010/FR-011).
+
+## 2. Functional requirements
+| ID | Requirement | Priority (MoSCoW) | Source | Status |
+|---|---|---|---|---|
+| FR-001 | Accept a natural-language product idea and produce a full greenfield application | Must | S1-Q1 | Confirmed |
+| FR-002 | Accept a ticket/feature request against an existing repo and deliver a change (branch/PR) | Must | S1-Q1 | Confirmed |
+| FR-003 | Requirements stage: turn a rough idea into a spec (PRD / user stories) | Must | S1-Q4 | Confirmed |
+| FR-004 | Architecture & planning stage: choose stack, design system, break work into tasks | Must | S1-Q4 | Confirmed |
+| FR-005 | Coding stage: write code and automated tests | Must | S1-Q4 | Confirmed |
+| FR-006 | Review & CI stage: AI code review plus automated CI run | Must | S1-Q4 | Confirmed |
+| FR-007 | Deploy stage: deploy to a self-hosted environment (e.g. Docker on own server) | Must | S1-Q4, S1-Q7 | Confirmed |
+| FR-008 | Human approval gates after spec, after architecture/design, and before merge/deploy | Must | S1-Q3 | Confirmed |
+| FR-009 | Web dashboard to submit work, watch pipeline runs live, and approve/reject gates | Must | S1-Q6 | Confirmed |
+| FR-010 | Support target app types: full-stack web, APIs/backends, mobile, scripts/CLI | Must — phased: web first (FR-011) | S1-Q8, S1-Q9 | Confirmed |
+| FR-011 | MVP target app type is full-stack web apps; APIs, CLI tools, then mobile follow | Must | S1-Q9 | Confirmed |
+| FR-012 | Gates show rendered spec/architecture docs with inline comments for change requests | Must | S1-Q13 | Confirmed |
+| FR-013 | Gates show a code diff annotated with AI review notes | Must | S1-Q13 | Confirmed |
+| FR-014 | Gates provide a live preview URL of the running app before deploy | Must | S1-Q13 | Confirmed |
+| FR-015 | Gates show test results, coverage, and time/usage spent | Must | S1-Q13 | Confirmed |
+| FR-016 | Between gates, agents iterate autonomously until tests and CI pass | Must | S1-Q14 | Confirmed |
+| FR-017 | Architecture agent proposes the tech stack per project; owner approves it at the design gate | Must | S1-Q15 | Confirmed |
+| FR-018 | Stuck-run backstop: pause the run on the same failure 5×, no progress for 30 min, or usage limit reached; notify owner; allow one-click resume | Must | S1-Q18 | Confirmed |
+| FR-019 | Notifications (gate ready, run paused/failed/done) shown as an inbox/badge in the dashboard only | Must | S1-Q17 | Confirmed |
+| FR-020 | Every spec produced at the requirements stage contains explicit acceptance criteria; a run is "done" only when they are all met and verified | Must | S1-Q20, Q-004 | Confirmed |
+| FR-021 | Dashboard includes an animated 2.5D/3D **office view**: each agent is an employee at a desk showing its current job and live activity; jobs move between stage zones; gates land on the owner's desk. Concept: [office-view.md](../product/office-view.md) | Must — pixel-art 2.5D, one shared floor, fixed team + temp hires, full polish, AI-generated sprites | S2-Q22–Q27 | Confirmed |
+| FR-022 | Orchestrator publishes a structured real-time event stream (agent status, tool use, stage changes, gates, usage limits) that all dashboard views consume | Must | S2-Q22, derived | Proposed |
+
+## 3. Non-functional requirements
+| ID | Category | Requirement | Source | Status |
+|---|---|---|---|---|
+| NFR-001 | Tenancy | Single user; no multi-tenancy, billing or org management needed | S1-Q2 | Confirmed |
+| NFR-002 | AI platform | Agents powered by Claude; default runtime is the unmodified Claude Code CLI on the owner's subscription, with an API-key (Agent SDK) fallback | S1-Q5, Q-002 | Confirmed — ADR-0002 accepted |
+| NFR-003 | Hosting | Generated apps' code is pushed to a **hosted git service — GitHub by default, others (e.g. Bitbucket) via pluggable provider**; builds, previews and deployments stay self-hosted in the factory VM | S1-Q7, S2-Q33 | Confirmed (revised) |
+| NFR-004 | Runtime | Factory runs in a **dedicated VM** on the owner's Proxmox host (AMD Ryzen 9 9955HX, 96 GB RAM); dashboard on home LAN (see NFR-008) | S1-Q10, S1-Q19, S2-Q32 | Confirmed |
+| NFR-005 | Cost | Use the owner's Claude subscription (Claude Code headless) instead of metered API; pipeline must cope with plan usage limits (queueing, pause/resume) | S1-Q11 | Confirmed |
+| NFR-006 | Tech stack | Factory built in TypeScript: Next.js dashboard, Node backend/orchestrator; agent runtime per ADR-0002; full stack in ADR-0003 | S1-Q12 | Confirmed — ADR-0003 accepted |
+| NFR-007 | Security | Each pipeline run executes in its own Docker container with no host access; secrets injected per project | S1-Q16 | Confirmed |
+| NFR-008 | Access | Dashboard reachable on the home LAN only; not exposed to the internet | S1-Q19 | Confirmed |
+| NFR-009 | Capacity | Owner is on Claude **Pro**: assume one active agent at a time by default (configurable concurrency), work queued across usage windows; no monthly API credits, so the API-key fallback is paid | Q-005 | Confirmed |
+| ~~NFR-010~~ | Access | ~~Dashboard requires a login~~ — **Withdrawn**: owner decided no login (LAN-only is enough) | S2-Q31 | Withdrawn |
+| NFR-011 | Source control | PixelAtelier's own source code is hosted in a **private GitHub repo** with GitHub Actions CI | S2-Q28 | Confirmed |
+| NFR-012 | Ingress | **No reverse proxy entries.** Dashboard, previews and deployed apps are reached directly at `http://<factory-vm-ip>:<port>` on the home network; previews and apps get a **random free port** from a reserved range | S2-Q29, S2-Q34 | Confirmed (revised) |
+| NFR-013 | Git auth | Git operations use **SSH keys per git service**, kept on the factory VM and set up by the owner; no GitHub App. Keys are used only by the orchestrator, never mounted into runner containers | S2-Q36 | Confirmed (key isolation is a design proposal) |
+| NFR-014 | Git API | A **GitHub token** created by the owner is used **only by the orchestrator** to create repos and open/merge PRs through the GitHub REST API. Stored on the VM alongside the SSH keys, never passed to agents. Other services get their own token when their adapter is added | S2-Q38 | Confirmed |
+
+## 4. Constraints & assumptions
+- Single owner/operator; security model is "trusted single user" but generated code must run sandboxed (containers).
+- Throughput limited by Claude subscription usage limits (Agent SDK / `claude -p` draw from plan limits when signed in with the plan).
+- Subscription auth is valid only via the unmodified Claude Code binary; `-p` may default to API-key-only `--bare` in future (ADR-0002).

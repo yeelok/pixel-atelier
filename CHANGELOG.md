@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented here.
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
+
+## [Unreleased]
+### Added
+- Initial project scaffold and documentation structure (2026-12-02).
+- Requirements discovery rounds 1–5: FR-001–FR-020, NFR-001–NFR-008 (2026-12-02).
+- Research note on Claude subscription auth; ADR-0002 on auth and agent runtime, accepted (2026-12-03).
+- Owner on Claude Pro (NFR-009). Office view concept doc; FR-021, FR-022 (2026-12-03).
+- Office view decisions: pixel-art 2.5D, shared floor, fixed + temp hires, full polish, AI sprites; build order and sprite pipeline (2026-12-03).
+- Architecture overview draft (C4 context/container/component, run lifecycle, event model, security, deployment, code layout); ADR-0003 factory tech stack (accepted 2026-12-03); NFR-010; Q-008 (2026-12-03).
+- Owner feedback: factory source on private GitHub (NFR-011), homelab Nginx reverse proxy instead of Traefik (NFR-012), no dashboard login (NFR-010 withdrawn), dedicated Proxmox VM (NFR-004). ADR-0003 and architecture revised. Naming shortlist (2026-12-03).
+- Project named **PixelAtelier**. Generated apps now go to hosted git (GitHub default, pluggable `GitProvider`) instead of Gitea. Direct random ports instead of reverse proxy entries. Q-009, Q-010 closed; Q-011 opened (2026-12-03).
+- Git auth via owner-managed SSH keys on the VM, orchestrator-only (NFR-013); no GitHub App. Q-011 closed, Q-012 opened (2026-12-03).
+- GitHub token for repo creation and PR open/merge via the API, orchestrator-only (NFR-014). Q-012 closed (2026-12-03).
+- ADR-0003 accepted; git repository initialised with .gitignore, .editorconfig, .gitattributes and monorepo folder skeleton (2026-12-03).

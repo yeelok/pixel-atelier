@@ -1,0 +1,127 @@
+# Office View — Concept & Ideas
+
+_Status: Ideas (brainstorm) · Last updated: 2026-12-03 · Requirement: FR-021_
+
+> **Decided 2026-12-03:**
+> - Visual style: **pixel-art 2.5D isometric** (fixed camera angle, sprite-based). Leading tech candidate: PixiJS (to confirm in an ADR).
+> - **One shared floor** for all projects; folders colour-coded per project.
+> - Roster: **fixed core team + temp hires**. The six core roles are always seated; temp engineers walk in when parallel work is allowed and leave when done (rare on Pro, NFR-009).
+> - MVP polish: **full** — all of §2–§5.
+> - Art: **AI-generated pixel-art sprites** (tool TBD, Q-007).
+
+An animated 2.5D/3D "virtual office" in the dashboard. Each agent is an employee at a desk, and you can see at a glance who is doing what, where each job is, and what needs you.
+
+## 1. Core metaphor: the pipeline is the office floor
+
+The floor plan follows the pipeline, so a job physically moves through the office:
+
+| Zone | Pipeline stage | Furniture / props |
+|---|---|---|
+| **Reception / Inbox** | New idea or ticket submitted | Front desk, tray of incoming folders |
+| **Product corner** | Requirements & spec (FR-003) | Whiteboard with sticky notes, user-story cards |
+| **Architecture room** | Architecture & planning (FR-004) | Glass room, big blueprint table, diagram on the wall |
+| **Engineering pod** | Coding & tests (FR-005) | Row of desks with dual monitors |
+| **QA lab** | Tests & CI (FR-006) | Bench with test tubes, a big green/red CI lamp |
+| **Review desk** | AI code review (FR-006) | Desk with a magnifying glass and red pen |
+| **Server room / Ops** | Deploy (FR-007) | Server racks with blinking LEDs, launch button |
+| **Your office (corner)** | Approval gates (FR-008) | Your desk and an in-tray where gate documents land |
+
+**Jobs as objects:** each job is a coloured **folder/ticket card**, one colour per project. When a stage hands off, an agent walks the folder to the next zone. Approval gates appear as a folder landing on *your* desk with a glow and a badge (FR-019).
+
+## 2. Agents as employees
+
+- **One avatar per agent role** (Product Manager, Architect, Engineer, QA, Reviewer, DevOps), with a name tag and a role-coloured shirt or lanyard.
+- **Status light above the head**:
+  - 🟢 working
+  - 🟡 thinking / waiting on a tool
+  - 🔵 waiting for you
+  - 🔴 stuck (FR-018)
+  - ⚪ idle
+- **Speech/thought bubble** shows the current action, taken live from agent events:
+  - "Editing `src/app/page.tsx`"
+  - "Running 42 tests…"
+  - "Reading spec"
+- **Desk monitor shows real content**: a scrolling miniature of the agent's live terminal or diff. Zoom in and it becomes readable.
+- **Body language for state:**
+  - typing → working
+  - leaning back, hand on chin → thinking
+  - head in hands, papers scattered → stuck after repeated failures
+  - walking to the QA lab → tests running
+  - high-five or confetti → CI green / deployed
+
+## 3. Making the Pro-plan limits visible (NFR-009)
+
+With Pro, usually **one agent works at a time**, so the office shows that honestly instead of pretending everyone is busy:
+
+- **One "power desk" lamp / shared brain**: only the active agent's desk is lit; the others are idle, reading, or in a queue.
+- **Wall clock = usage window**: when a usage limit hits, agents go to the **coffee/break room**. A countdown on the wall clock shows when the window resets and work resumes automatically.
+- **Usage meter on the wall TV**: how much of the current window is used, a time estimate, and the queue length.
+- **Queue as a line at reception**: folders stacked in the in-tray, in order.
+
+## 4. Interaction
+
+- **Click an agent or desk** → side panel with:
+  - the live log stream
+  - current task and files touched
+  - test results
+  - buttons: pause / resume / stop / give instruction
+- **Click a folder** → the job's timeline: stages done, time spent, artifacts (spec, ADRs, diff, preview URL).
+- **Click your desk's glowing folder** → opens the gate view (FR-012–FR-015) to approve or reject.
+- **Camera:** pan/zoom a fixed-angle isometric view (no rotation in pixel-art style), a "follow this agent" mode, and quick-jump buttons per zone.
+- **Time-lapse replay:** replay a finished run at 10× and watch the folder travel through the office. Fun, and good for debugging.
+- **Toggle to a plain 2D list/kanban view** for when you just want facts (accessibility, low-power devices).
+
+## 5. Ambient polish (nice-to-have)
+
+- Day/night lighting that follows real time; the office is dim at night while agents keep working.
+- Idle animations: watering plants, getting coffee, chatting at the whiteboard.
+- Optional ambient sound: keyboard clicks, a soft chime when a gate is ready.
+- A wall "Wall of fame" listing shipped apps with their preview links.
+- Projects as **floors**: an elevator switches between project floors, or one shared floor with colour-coded folders.
+- Light personalization: rename agents, choose avatars, decorate your office.
+
+## 6. Technical approach (initial thoughts — to confirm in an ADR)
+
+| Option | Look | Effort | Notes |
+|---|---|---|---|
+| **React Three Fiber (Three.js) + drei, orthographic isometric camera, low-poly models** | True 3D, rotatable, smooth lighting | Medium–High | Fits the Next.js/TS stack. Free low-poly office packs (e.g. Kenney, Quaternius, CC0) |
+| **PixiJS isometric 2.5D sprites** | Pixel-art / flat isometric "sim game" look | Medium | Lighter on low-end devices; fixed angle, no rotation |
+| **Spline / pre-built 3D scene + state overlay** | Very polished quickly | Low–Medium | Less control; a runtime dependency on an external tool |
+
+**Key architectural point:** the office is just a **renderer of the orchestrator's event stream**:
+
+- The backend emits structured events over WebSocket/SSE, for example:
+  - `agent.status_changed`
+  - `agent.tool_used`
+  - `job.stage_changed`
+  - `gate.opened`
+  - `usage.limit_hit`
+- The 3D scene, the 2D list view and the notifications all subscribe to the same events.
+- The office stays decoupled from the pipeline logic and testable on its own (feed it recorded events).
+
+Using Claude Code CLI `stream-json` output (ADR-0002) gives the tool-use events needed for live bubbles and monitors.
+
+## 7. Decisions
+
+All open choices are decided (see top of file). Remaining question: which image tool generates the sprites (Q-007).
+
+## 8. Suggested build order (all in MVP, delivered in slices)
+
+1. **Static floor + event feed**: tile map with zones, desks, core team idle; office driven by recorded events (FR-022).
+2. **Live agents**: status lights, speech bubbles, desk monitors, folders moving between zones, your gate desk, click-to-inspect panel.
+3. **Pro-limit story**: break room, wall-clock countdown, usage meter TV, queue at reception.
+4. **Temp hires**: walk-in/walk-out animations when concurrency > 1.
+5. **Polish**: day/night lighting, idle animations, ambient sound (off by default), time-lapse replay, wall of fame.
+6. **2D list/kanban toggle**: always available as a fallback.
+
+## 9. AI-generated sprite pipeline (notes)
+
+- Fix a **style guide first**:
+  - one palette (e.g. 32 colours)
+  - one tile size (e.g. 32×16 isometric floor tile, 32×48 characters)
+  - consistent light direction
+- Generate base sprites, then **clean up and quantize** to the palette. Sprite sheets need consistent frames:
+  - walk: 4 directions × 4 frames
+  - type, think, stuck, celebrate, coffee
+- Commit sprites with a manifest (`sprites.json`: name, frames, anchor) so the renderer is art-agnostic and art can be regenerated or replaced.
+- Use placeholder coloured blocks until the art is ready, so the art never blocks development.

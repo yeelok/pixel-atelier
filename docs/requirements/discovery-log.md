@@ -1,0 +1,113 @@
+# Discovery Log
+
+Chronological record of requirement-gathering sessions. Newest at the bottom.
+
+---
+
+## 2026-12-02 — Session 1 (Rounds 1–2)
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | What does the factory primarily produce? | **Both** — full apps from an idea (greenfield) *and* features/PRs on existing repos |
+| 2 | Who is it for? | **Just me** — single-user personal tool |
+| 3 | Human involvement? | **Human gates at key stages** — AI works, human approves spec, design, merge/deploy |
+| 4 | MVP lifecycle stages? | **All four**: Requirements & spec · Architecture & planning · Coding & tests · Review, CI & deploy |
+| 5 | AI model provider? | **Claude (Anthropic)** |
+| 6 | Interface? | **Web dashboard** |
+| 7 | Where do code & deployments live? | **Local / self-hosted** — local git (or Gitea), deploy to own server/Docker |
+| 8 | App types to support first? | **All**: full-stack web apps · APIs/backends · mobile apps · scripts/CLI tools |
+
+**Notes:** Answer 8 is very broad for an MVP — see Q-001.
+
+## 2026-12-02 — Session 1 (Round 3)
+
+| # | Question | Answer |
+|---|---|---|
+| 9 | Which app type to build & prove first? | **Full-stack web apps** (others phased in later) — resolves Q-001 |
+| 10 | Where does the factory itself run? | **Home server / NAS** (always-on; access later narrowed to LAN only, Q19) |
+| 11 | Claude usage budget? | **Claude subscription** (Pro/Max via Claude Code) rather than pay-per-token API |
+| 12 | Factory's own tech stack? | **TypeScript** — Next.js dashboard + Node backend + Claude Agent SDK (TS) |
+
+**Notes:** Using a subscription means throughput is bounded by plan usage limits, and agents would run via Claude Code (headless) authenticated with the owner's account — see Q-002.
+
+## 2026-12-02 — Session 1 (Round 4)
+
+| # | Question | Answer |
+|---|---|---|
+| 13 | What to show at each approval gate? | **All**: rendered docs (with inline comments) · code diff with AI review notes · live preview URL · test & cost summary |
+| 14 | Autonomy between gates? | **Unlimited until green** — keep iterating until tests/CI pass |
+| 15 | Default stack for generated web apps? | **Chosen per project** — architecture agent proposes, owner approves at design gate |
+| 16 | Isolation of code & secrets? | **Container per run** — own Docker container, no host access, per-project secret injection |
+
+**Notes:** "Unlimited until green" can loop forever on an unsolvable failure and burn through subscription limits — see Q-003.
+
+## 2026-12-02 — Session 1 (Round 5)
+
+| # | Question | Answer |
+|---|---|---|
+| 17 | Notifications for gates / stuck runs? | **Dashboard only** — inbox/badge in the web dashboard |
+| 18 | Backstop when stuck (Q-003)? | **Pause + notify** — same failure 5×, no progress for 30 min, or usage limit hit → pause, notify in dashboard, one-click resume. Resolves Q-003 |
+| 19 | Remote access to dashboard? | **LAN only** |
+| 20 | MVP "done" criteria? | **"Defined in the task requirement"** (owner's words) |
+
+**Notes:** Q20 interpreted as: each run is done when the acceptance criteria in *that task's* approved spec are met, and the factory MVP itself is done when the MVP scope in `requirements.md` §1 is met. Pending confirmation — see Q-004.
+
+## 2026-12-02 — Session 1 (Q-004 follow-up)
+
+Owner confirmed the interpretation of Q20: per-run done = that spec's acceptance criteria; factory MVP done = scope in `requirements.md` §1. Q-004 closed.
+
+## 2026-12-03 — Q-002 research
+
+Researched official Anthropic docs. Result: feasible via the unmodified Claude Code CLI with the owner's own OAuth token, with an API-key fallback. Recorded in `docs/research/2026-12-03-claude-subscription-auth.md`; decision proposed as ADR-0002. New question Q-005 (which plan).
+
+Owner accepted ADR-0002 (2026-12-03).
+
+## 2026-12-03 — Session 2
+
+| # | Question | Answer |
+|---|---|---|
+| 21 | Which Claude plan? (Q-005) | **Claude Pro** |
+| 22 | (Owner request) Dashboard visual | Wants a **nice animated 2.5D/3D simulated office**: each agent is an employee at a desk; owner can see which job each agent is working on. Asked for more ideas → see `docs/product/office-view.md` |
+
+**Notes:** Pro has the smallest usage limits and no monthly API credits, so the factory should default to one active agent at a time and queue the rest (NFR-009). The office view should make this visible (e.g. agents "on break" until the usage window resets).
+
+### Session 2 — office view choices
+
+| # | Question | Answer |
+|---|---|---|
+| 23 | Office view visual style (Q-006, part) | **Pixel-art 2.5D** isometric |
+| 24 | Multiple projects in the office? | **One shared floor**, folders colour-coded per project |
+| 25 | Employee roster? | **Fixed core team + temp hires** — PM, Architect, Engineer, QA, Reviewer, DevOps always present; temp engineers appear when parallel work is allowed |
+| 26 | MVP polish level? | **Full polish** — core + Pro-limit visuals + day/night, idle animations, sound, replay, wall of fame |
+| 27 | Art source? | **AI-generated sprites** |
+
+**Notes:** Q-006 closed. With Pro (NFR-009) temp hires will rarely appear unless concurrency is raised. "Full polish" increases MVP scope noticeably — suggested build order is in office-view.md §8. Claude doesn't generate images, so the sprite tool is a new question (Q-007).
+
+## 2026-12-03 — Session 2 (architecture review feedback)
+
+| # | Topic | Owner decision |
+|---|---|---|
+| 28 | Source control for the factory's own code | **GitHub private repo** |
+| 29 | Reverse proxy | **No Traefik** — use the existing homelab Nginx reverse proxy (assumed Nginx Proxy Manager, see Q-009) |
+| 30 | Project name | Asked for suggestions → `docs/product/naming.md` |
+| 31 | Dashboard login (NFR-010) | **Not needed** — NFR-010 withdrawn |
+| 32 | Hardware (Q-008) | Proxmox host: **AMD Ryzen 9 9955HX, 96 GB RAM**. Factory gets a **dedicated VM** |
+
+**Notes:**
+- Generated apps stay in self-hosted Gitea (NFR-003). Only the factory's own source moves to GitHub.
+- No login means anyone on the LAN can open the dashboard and approve gates. Accepted by owner.
+
+## 2026-12-03 — Session 2 (follow-up)
+
+| # | Topic | Owner decision |
+|---|---|---|
+| 33 | Where generated apps' code lives | **GitHub** (or other hosted git services such as Bitbucket). Replaces self-hosted Gitea |
+| 34 | Ingress for previews/apps | **Random ports** on the VM, reached directly on the home network. **No proxy/domain entries**. Q-009 no longer needed |
+| 35 | Project name (Q-010) | **PixelAtelier** |
+| 36 | Git service auth (Q-011, part) | **Local SSH keys per git service on the VM**, set up by the owner. **No GitHub App** |
+
+**Notes:** SSH covers clone and push only. Creating repos and opening/merging pull requests need each service's web API (token), or must be skipped. Open as Q-012.
+| 37 | Does GitHub MCP avoid the token? | No. The GitHub MCP server also authenticates with a PAT/OAuth. Recommended: orchestrator calls the API directly. GitHub MCP is a possible **read-only** context tool for agents later |
+| 38 | Repo creation & PRs (Q-012) | **Owner will create a GitHub token**, so PixelAtelier can create repos and open/merge PRs via the API. SSH is still used for push/pull |
+
+Owner accepted ADR-0003 (2026-12-03). Project moves from Discovery to Setup.
