@@ -2,7 +2,7 @@
   "name": "pixel-atelier",
   "private": true,
   "type": "module",
-  "description": "PixelAtelier — an AI software factory shown as a pixel-art office.",
+  "description": "PixelAtelier \u2014 an AI software factory shown as a pixel-art office.",
   "packageManager": "pnpm@12.22.0",
   "engines": {
     "node": ">=24.0.0"
@@ -15,7 +15,8 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "prettier --check . && eslint . && turbo run typecheck test build"
+    "check": "prettier --check . && eslint . && turbo run typecheck test build",
+    "e2e": "turbo run build && pnpm --filter @pixel-atelier/e2e e2e"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

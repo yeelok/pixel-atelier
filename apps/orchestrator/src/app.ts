@@ -91,6 +91,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
   // ---------- sandbox ----------
   let sandbox = overrides.sandbox;
   let containers = overrides.containers;
+  let localContainers: LocalContainers | undefined;
   let dockerLauncher: DockerLauncher | null = null;
   if (!sandbox || !containers) {
     if (config.sandbox === 'docker') {
@@ -125,7 +126,10 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
         'SHELL',
         ...config.localInheritEnv,
       ]);
-      containers ??= new LocalContainers();
+      if (!containers) {
+        localContainers = new LocalContainers();
+        containers = localContainers;
+      }
     }
   }
 
@@ -298,6 +302,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
       await server.close();
       await engine.shutdown();
       await closeDb();
+      localContainers?.stopAll();
     },
   };
 }

@@ -14,7 +14,7 @@ _Living log for the overnight MVP build on branch `claude/factory-mvp`. Newest f
 | 6 | Port allocator + deploy | Done (preview + deploy services, Docker and local containers) |
 | 7 | Web dashboard + gate views | Done (dashboard, run page, spec/design/release gates with inline comments) |
 | 8 | Office view (placeholder sprites) | Done (all six office slices; placeholder art drawn in code) |
-| 9 | Playwright e2e | Pending |
+| 9 | Playwright e2e | Done (`pnpm e2e`, separate CI job not yet seen running) |
 
 ## Decisions made without the owner
 
@@ -37,14 +37,24 @@ Each links to an ADR or doc where it matters. Review these first.
 - Without `DATABASE_URL` the orchestrator uses file-backed PGlite and an in-memory queue (development only).
 - **[ADR-0006](adr/0006-office-renderer.md)** (Proposed): the office uses PixiJS 8 directly, not `@pixi/react` as ADR-0003 said. Office state is a pure reducer over events, so it is unit-tested and replayed from recorded events. Art is placeholder geometry until Q-007 is decided. Sound is off by default.
 - The office shows one shared floor with colour-coded folders per project (not one floor per project).
+- The Playwright suite runs the **built** orchestrator (fake agents, local sandbox, fresh PGlite) and web app. It is kept out of `pnpm check` (needs a browser, adds builds) and runs as its own `e2e` job in CI.
 - Pinned `pg-boss` to **12.40.0** instead of 12.40.1: pnpm's minimum-release-age policy rejected the 2-day-old release, and I chose not to add a policy exception.
 
 ## Needs the owner
 
 1. **Log in the standalone `claude` CLI** on the dev Mac (`claude auth status` reports `loggedIn: false`; a probe on 2026-12-03 returned "OAuth session expired"). Until then the opt-in real-CLI smoke test cannot run here. On the factory VM, create the long-lived token with `claude setup-token` and store it as described in `deploy/README.md`.
-2. **Q-007** (sprite tool) and **Q-013** (vision goals) are still open. The office uses placeholder blocks meanwhile.
+2. **Check the new `e2e` CI job** on the first pull request. It passes locally but has not run on GitHub yet (I don't use `gh` for this repo).
+3. **Q-007** (sprite tool) and **Q-013** (vision goals) are still open. The office uses placeholder blocks meanwhile.
 
 ## Log
+
+- 2026-12-03: Slice 9 committed. All nine slices are done.
+  - `tests/e2e`: Playwright 1.65.1 suite (3 tests, about 25 s):
+    - Idea to deployed app through the dashboard, including a rework round at the spec gate.
+    - The preview at the release gate and the deployed app both serve the page.
+    - The office view, list view and replay.
+    - No sideways scrolling at phone width.
+  - Fixed: with `SANDBOX=local`, previews and deployed apps kept running after the orchestrator stopped. They are now stopped on shutdown.
 
 - 2026-12-03: Slice 8 committed.
   - `packages/office`: pure office state from snapshots and events, room layout, time-lapse replay, and a PixiJS renderer.

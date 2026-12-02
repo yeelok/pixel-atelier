@@ -46,6 +46,11 @@ export class LocalContainers implements ContainerManager {
     }
   }
 
+  /** Stop every process this manager started (on shutdown: local apps don't outlive the orchestrator). */
+  stopAll(): void {
+    for (const name of [...this.procs.keys()]) this.stop(name);
+  }
+
   remove(name: string): Promise<void> {
     this.stop(name);
     return Promise.resolve();

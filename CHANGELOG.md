@@ -33,10 +33,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
   - Side panel, follow and jump-to-room, 10x replay, optional chime, and a 2D list view.
   - ADR-0006.
   (2026-12-03)
+- Playwright e2e suite (`tests/e2e`, `pnpm e2e`) and an `e2e` CI job: a run through all gates with a rework round, deploy, the office view and phone width (2026-12-03).
 - `images/factory-runner` Dockerfile, orchestrator Dockerfile, `deploy/compose.yaml` with `.env.example`, and a VM setup guide. The orchestrator creates its Docker networks on start (2026-12-03).
 - Owner gate comments now reach agents as file:line (diffs) or quoted lines (docs) (2026-12-03).
 - Orchestrator config from env (`*_FILE` secrets), composition root, `main.ts`, PGlite dev database, fake agents that build a demo app (2026-12-03).
 - `@pixel-atelier/events`: REST contracts and new event types; event ids are now monotonic ULIDs (2026-12-03).
 
 ### Fixed
+- The local dev sandbox now stops its preview and app processes when the orchestrator shuts down (2026-12-03).
 - Docs consistency: architecture overview no longer mentions Gitea for the orchestrator; run lifecycle gains a terminal **Failed** state (owner stops a paused run) to match the `Stage` enum; FR-022 confirmed via ADR-0003; vision goals/non-goals/metrics tracked as Q-013 (2026-12-03).

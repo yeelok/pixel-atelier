@@ -1,0 +1,16 @@
+{
+  "name": "@pixel-atelier/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Playwright end-to-end tests: dashboard, gates and office against a real orchestrator with fake agents.",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@pixel-atelier/config": "workspace:*",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.2"
+  }
+}
