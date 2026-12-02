@@ -16,3 +16,4 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Git auth via owner-managed SSH keys on the VM, orchestrator-only (NFR-013); no GitHub App. Q-011 closed, Q-012 opened (2026-12-03).
 - GitHub token for repo creation and PR open/merge via the API, orchestrator-only (NFR-014). Q-012 closed (2026-12-03).
 - ADR-0003 accepted; git repository initialised with .gitignore, .editorconfig, .gitattributes and monorepo folder skeleton (2026-12-03).
+- pnpm + Turborepo workspace: shared tsconfig (`@pixel-atelier/config`), ESLint (strict type-checked) + Prettier, Vitest, GitHub Actions CI; `@pixel-atelier/events` with zod schemas for all event types and tests (2026-12-04).

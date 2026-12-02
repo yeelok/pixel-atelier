@@ -31,5 +31,18 @@ An AI software factory: Claude-powered agents turn an idea or ticket into workin
     └── adr/                 # Architecture Decision Records
 ```
 
+## Development
+
+Requirements: Node.js 24 (`.nvmrc`), with pnpm managed by Corepack (version pinned in `package.json`).
+
+```bash
+corepack enable          # once: puts the pinned pnpm on your PATH
+pnpm install
+pnpm check               # format check, lint, typecheck, test, build
+```
+
+Other scripts: `pnpm format`, `pnpm lint:fix`, `pnpm test`, `pnpm build`. Set `TURBO_TELEMETRY_DISABLED=1` to opt out of Turborepo telemetry.
+
 ## Key docs
+
 - [Requirements](docs/requirements/requirements.md) · [Architecture](docs/architecture/overview.md) · [Decisions](docs/adr/) · [Office view](docs/product/office-view.md)
