@@ -20,6 +20,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Orchestrator core (`apps/orchestrator`): Drizzle schema + migration, XState run machine and `PipelineEngine` (gates, rework loops, pause/resume/stop, restart recovery), in-memory and pg-boss job queues, agent roster, global usage-limit handling, watchdog (FR-018), Fastify REST API and SSE event stream (FR-022). ADR-0004 (2026-12-03).
 - `@pixel-atelier/runtime`: Claude Code CLI runtime with stream-json parser, auth policy (no API key in subscription mode), local and fake launchers (2026-12-03).
 - `@pixel-atelier/roles`: role system prompts, stage prompts, agent file conventions and the `pixel-atelier.json` app manifest (2026-12-03).
+- Orchestrator stage executor: agent invocation with live activity events, install/test/build verification, CI result, code review with rework, preview before the release gate, merge (GitHub PR or fast-forward), deploy and QA acceptance check. ADR-0005 (2026-12-03).
+- Trusted git mirror per project, GitHub `GitProvider` (repo create, PR open/merge), Docker sandbox (non-root runner, dropped capabilities) and local dev sandbox, port allocator, preview and deploy services, AES-GCM project secrets with REST routes (2026-12-03).
+- Orchestrator config from env (`*_FILE` secrets), composition root, `main.ts`, PGlite dev database, fake agents that build a demo app (2026-12-03).
 - `@pixel-atelier/events`: REST contracts and new event types; event ids are now monotonic ULIDs (2026-12-03).
 
 ### Fixed

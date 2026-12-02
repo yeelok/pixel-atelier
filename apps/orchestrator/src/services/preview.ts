@@ -1,0 +1,78 @@
+import type { Stage } from '@pixel-atelier/events';
+import type { AppManifest } from '@pixel-atelier/roles';
+
+import type { RunRow, Store } from '../db/store.js';
+import type { EventBus } from '../events/bus.js';
+import type { LifecycleHook } from '../pipeline/engine.js';
+import { waitHealthy, type ContainerManager } from '../sandbox/containers.js';
+import type { PortAllocator } from './ports.js';
+
+export const previewName = (runId: string) => `pa-preview-${runId.toLowerCase()}`;
+
+/**
+ * The app under review, running for the release gate (FR-014). Started at the end of review,
+ * removed as soon as the run leaves the release gate.
+ */
+export class PreviewService implements LifecycleHook {
+  constructor(
+    private readonly deps: {
+      store: Store;
+      bus: EventBus;
+      ports: PortAllocator;
+      containers: ContainerManager;
+      publicHost: string;
+      healthTimeoutMs: number;
+    },
+  ) {}
+
+  async start(o: {
+    run: RunRow;
+    workspaceDir: string;
+    manifest: AppManifest;
+    env: Record<string, string>;
+    signal: AbortSignal;
+  }): Promise<{ ok: true; url: string; port: number } | { ok: false; reason: string }> {
+    const { store, bus, ports, containers } = this.deps;
+    const name = previewName(o.run.id);
+    const port = await ports.acquire(`preview:${o.run.id}`);
+    // Install and build already ran in verification; the workspace has node_modules.
+    const command = [o.manifest.build, o.manifest.start].filter(Boolean).join(' && ');
+    await containers.start({
+      name,
+      dir: o.workspaceDir,
+      command,
+      env: { NODE_ENV: 'production', ...o.env },
+      hostPort: port,
+      containerPort: o.manifest.port,
+      restart: false,
+      labels: { 'pixel-atelier.kind': 'preview', 'pixel-atelier.run': o.run.id },
+    });
+    const health = await waitHealthy(
+      containers,
+      { name, containerPort: o.manifest.port, hostPort: port, path: o.manifest.healthPath },
+      { timeoutMs: this.deps.healthTimeoutMs, signal: o.signal },
+    );
+    if (!health.ok) {
+      const logs = await containers.logs(name, 80);
+      await this.stop(o.run.id);
+      return { ok: false, reason: `Preview failed to start (${health.reason}).\n\n${logs}` };
+    }
+    await store.updateRun(o.run.id, { previewPort: port });
+    const url = `http://${this.deps.publicHost}:${String(port)}`;
+    await bus.emit('preview.ready', { url, port }, { runId: o.run.id, projectId: o.run.projectId });
+    return { ok: true, url, port };
+  }
+
+  async stop(runId: string): Promise<void> {
+    await this.deps.containers.remove(previewName(runId));
+    await this.deps.ports.release(`preview:${runId}`);
+    const run = await this.deps.store.getRun(runId);
+    if (run?.previewPort) await this.deps.store.updateRun(runId, { previewPort: null });
+  }
+
+  async onTransition(run: RunRow, from: Stage, to: Stage): Promise<void> {
+    if (from === 'gate_release' || to === 'done' || to === 'failed') {
+      await this.stop(run.id);
+    }
+  }
+}

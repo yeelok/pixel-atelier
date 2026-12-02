@@ -71,6 +71,10 @@ export type AgentRequest = {
   maxTurns?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Project secrets and other per-run environment (never auth; the runtime owns that). */
+  env?: Record<string, string>;
+  /** `apps` lets the QA agent reach previews and deployed apps. */
+  network?: 'agent' | 'apps';
 };
 
 /** Runs one agent invocation to completion. */

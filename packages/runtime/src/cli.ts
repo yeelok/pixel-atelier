@@ -49,8 +49,18 @@ export class CliRuntime implements ModelRuntime {
   }
 
   /** Environment for the CLI process. Enforces the no-API-key rule in subscription mode. */
-  buildEnv(): Record<string, string> {
-    const env: Record<string, string> = { ...this.options.extraEnv };
+  buildEnv(requestEnv: Record<string, string> = {}): Record<string, string> {
+    const env: Record<string, string> = { ...requestEnv, ...this.options.extraEnv };
+    // Per-request env may never carry auth; only the configured auth below is used.
+    for (const k of Object.keys(requestEnv)) {
+      if (
+        k === 'ANTHROPIC_API_KEY' ||
+        k === 'CLAUDE_CODE_OAUTH_TOKEN' ||
+        k === 'ANTHROPIC_AUTH_TOKEN'
+      ) {
+        throw new AuthPolicyError(`${k} must not be passed as run environment`);
+      }
+    }
     const auth = this.options.auth;
     if (auth.mode === 'api-key') {
       if (!auth.apiKey) throw new AuthPolicyError('api-key mode needs ANTHROPIC_API_KEY');
@@ -100,9 +110,9 @@ export class CliRuntime implements ModelRuntime {
       {
         cmd: this.buildArgs(request),
         workspaceDir: request.workspaceDir,
-        env: this.buildEnv(),
+        env: this.buildEnv(request.env),
         stdin: request.prompt,
-        network: 'agent',
+        network: request.network ?? 'agent',
         labels: { 'pixel-atelier.run': request.runId, 'pixel-atelier.agent': request.agentId },
         ...(request.timeoutMs !== undefined && { timeoutMs: request.timeoutMs }),
         ...(request.signal !== undefined && { signal: request.signal }),

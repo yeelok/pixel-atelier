@@ -177,6 +177,16 @@ describe('CliRuntime', () => {
     expect(() => rt.buildEnv()).toThrow(AuthPolicyError);
   });
 
+  it('refuses auth variables in per-run env', () => {
+    const rt = new CliRuntime({
+      launcher: new FakeLauncher(),
+      auth: { mode: 'cli-subscription', oauthToken: 'tok' },
+      permissionMode: 'acceptEdits',
+    });
+    expect(() => rt.buildEnv({ ANTHROPIC_API_KEY: 'sk' })).toThrow(AuthPolicyError);
+    expect(rt.buildEnv({ STRIPE_KEY: 'x' }).STRIPE_KEY).toBe('x');
+  });
+
   it('uses the API key in api-key mode and drops any OAuth token', () => {
     const rt = new CliRuntime({
       launcher: new FakeLauncher(),
