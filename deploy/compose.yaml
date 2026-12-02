@@ -1,0 +1,67 @@
+# PixelAtelier factory stack for the dedicated VM (NFR-004). See deploy/README.md.
+#
+#   cp deploy/.env.example deploy/.env   # then edit
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
+name: pixel-atelier
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pixel
+      POSTGRES_DB: pixel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pixel -d pixel']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+  orchestrator:
+    build:
+      context: ..
+      dockerfile: apps/orchestrator/Dockerfile
+    image: pixel-atelier-orchestrator:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # uid 1000 matches the runner image; the docker group gives access to the socket.
+    user: '1000:1000'
+    group_add: ['${DOCKER_GID:?set DOCKER_GID (getent group docker | cut -d: -f3)}']
+    environment:
+      DATABASE_URL: postgres://pixel:${POSTGRES_PASSWORD}@postgres:5432/pixel
+      PORT: '4000'
+      # Same path inside and outside the container, so runner bind mounts resolve on the host.
+      DATA_DIR: ${PA_DATA_DIR:-/srv/pixel-atelier/data}
+      SANDBOX: docker
+      RUNNER_IMAGE: ${RUNNER_IMAGE:-pixel-atelier-runner:latest}
+      RUNTIME: ${RUNTIME:-cli-subscription}
+      CONCURRENCY: ${CONCURRENCY:-1}
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST (the VM's LAN IP or DNS name)}
+      PORT_RANGE: ${PORT_RANGE:-41000-41999}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      GITHUB_OWNER: ${GITHUB_OWNER:-}
+      GITHUB_OWNER_IS_ORG: ${GITHUB_OWNER_IS_ORG:-false}
+      # Secrets are files under deploy/secrets/ (never env values, never committed).
+      CLAUDE_OAUTH_TOKEN_FILE: /run/secrets/claude_oauth_token
+      GIT_SSH_KEY_FILE: /run/secrets/git_ssh_key
+      GITHUB_TOKEN_FILE: /run/secrets/github_token
+      SECRETS_KEY_FILE: /run/secrets/secrets_key
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${PA_DATA_DIR:-/srv/pixel-atelier/data}:${PA_DATA_DIR:-/srv/pixel-atelier/data}
+      - ./secrets:/run/secrets:ro
+    ports:
+      - '${ORCHESTRATOR_PORT:-4000}:4000'
+    networks: [internal]
+
+volumes:
+  pgdata:
+
+networks:
+  internal:

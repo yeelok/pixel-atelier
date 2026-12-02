@@ -161,6 +161,19 @@ export class DockerLauncher implements Launcher {
     }
     return list.length;
   }
+
+  /** Create the agent and app bridge networks if they are missing. */
+  async ensureNetworks(): Promise<void> {
+    const existing = new Set((await this.docker.listNetworks()).map((n) => n.Name));
+    for (const name of [this.opts.agentNetwork, this.opts.appsNetwork]) {
+      if (existing.has(name)) continue;
+      await this.docker.createNetwork({
+        Name: name,
+        Driver: 'bridge',
+        Labels: { [LABEL]: 'network' },
+      });
+    }
+  }
 }
 
 /** Previews and deployed apps as Docker containers. */
@@ -231,14 +244,15 @@ export class DockerContainers implements ContainerManager {
         AttachStdout: false,
         AttachStderr: false,
       });
-      const stream = await exec.start({ Detach: false });
-      await new Promise<void>((resolve) => {
-        stream.on('end', resolve);
-        stream.on('close', resolve);
-        stream.resume();
-      });
-      const info = await exec.inspect();
-      return info.ExitCode === 0;
+      await exec.start({ Detach: true });
+      // Without an attached stream, start() returns at once: wait for the check to finish.
+      const deadline = Date.now() + 6000;
+      while (Date.now() < deadline) {
+        const info = await exec.inspect();
+        if (!info.Running) return info.ExitCode === 0;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return false;
     } catch {
       return false;
     }

@@ -22,6 +22,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - `@pixel-atelier/roles`: role system prompts, stage prompts, agent file conventions and the `pixel-atelier.json` app manifest (2026-12-03).
 - Orchestrator stage executor: agent invocation with live activity events, install/test/build verification, CI result, code review with rework, preview before the release gate, merge (GitHub PR or fast-forward), deploy and QA acceptance check. ADR-0005 (2026-12-03).
 - Trusted git mirror per project, GitHub `GitProvider` (repo create, PR open/merge), Docker sandbox (non-root runner, dropped capabilities) and local dev sandbox, port allocator, preview and deploy services, AES-GCM project secrets with REST routes (2026-12-03).
+- `images/factory-runner` Dockerfile, orchestrator Dockerfile, `deploy/compose.yaml` with `.env.example`, and a VM setup guide. The orchestrator creates its Docker networks on start (2026-12-03).
+- Owner gate comments now reach agents as file:line (diffs) or quoted lines (docs) (2026-12-03).
 - Orchestrator config from env (`*_FILE` secrets), composition root, `main.ts`, PGlite dev database, fake agents that build a demo app (2026-12-03).
 - `@pixel-atelier/events`: REST contracts and new event types; event ids are now monotonic ULIDs (2026-12-03).
 

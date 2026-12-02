@@ -598,12 +598,12 @@ export class FactoryExecutor implements StageExecutor {
     run: RunRow,
     g: { comment: string | null; comments: { artifactId: string; line: number; text: string }[] },
   ): Promise<string> {
-    const titles = new Map(
-      (await this.deps.store.listArtifacts(run.id)).map((a) => [a.id, a.title]),
-    );
-    const lines = g.comments.map(
-      (c) => `- ${titles.get(c.artifactId) ?? 'document'}, line ${String(c.line)}: ${c.text}`,
-    );
+    const byId = new Map((await this.deps.store.listArtifacts(run.id)).map((a) => [a.id, a]));
+    const lines = g.comments.map((c) => {
+      const a = byId.get(c.artifactId);
+      const where = a ? describeLine(a.kind, a.title, a.content, c.line) : `line ${String(c.line)}`;
+      return `- ${where}: ${c.text}`;
+    });
     return [g.comment ?? '', ...lines].filter(Boolean).join('\n') || 'Rejected without comments.';
   }
 
@@ -676,4 +676,23 @@ export type { WorkStage };
 /** Read the flag through a call so TypeScript does not keep an earlier narrowing across awaits. */
 function isAborted(signal: AbortSignal): boolean {
   return signal.aborted;
+}
+
+/**
+ * Where an owner's inline comment points, in terms an agent can act on: the file and line for a
+ * diff, or the quoted line for a document.
+ */
+export function describeLine(kind: string, title: string, content: string, line: number): string {
+  const lines = content.split('\n');
+  const text = (lines[line - 1] ?? '').trim().slice(0, 200);
+  if (kind !== 'diff') return `${title}, line ${String(line)} ("${text}")`;
+  let file = '';
+  let newLine = 0;
+  for (let i = 0; i < Math.min(line, lines.length); i++) {
+    const l = lines[i] ?? '';
+    if (l.startsWith('+++ ')) file = l.replace(/^\+\+\+ (b\/)?/, '');
+    else if (l.startsWith('@@')) newLine = Number(/\+(\d+)/.exec(l)?.[1] ?? '1') - 1;
+    else if (!l.startsWith('-') && !l.startsWith('\\')) newLine++;
+  }
+  return `${file || 'diff'}:${String(newLine)} ("${text}")`;
 }

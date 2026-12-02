@@ -276,6 +276,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     runtime,
     async start(opts: { listen?: boolean; watchdogIntervalMs?: number } = {}) {
       if (dockerLauncher) {
+        await dockerLauncher.ensureNetworks();
         const removed = await dockerLauncher.cleanupOrphans();
         if (removed) log('info', 'removed orphaned runner containers', { removed });
       }

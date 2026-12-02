@@ -131,3 +131,35 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ PORT_RANGE: 'abc' })).toThrow();
   });
 });
+
+describe('loadConfig optional secret files', () => {
+  it('treats a missing optional file as not configured', () => {
+    const c = loadConfig({
+      GITHUB_TOKEN_FILE: '/nonexistent/github_token',
+      GIT_SSH_KEY_FILE: '/nonexistent/key',
+      SECRETS_KEY_FILE: '/nonexistent/secrets_key',
+    });
+    expect(c.githubTokenFile).toBeNull();
+    expect(c.sshKeyFile).toBeNull();
+    expect(c.secretsKeyFile).toBeNull();
+  });
+});
+
+describe('describeLine', () => {
+  it('maps a diff line to the file and new line number', async () => {
+    const { describeLine } = await import('../stages/executor.js');
+    const diff = [
+      'diff --git a/server.mjs b/server.mjs',
+      '--- a/server.mjs',
+      '+++ b/server.mjs',
+      '@@ -1,3 +10,4 @@',
+      ' const a = 1;',
+      '-const b = 2;',
+      '+const b = 3;',
+      '+const c = 4;',
+    ].join('\n');
+    expect(describeLine('diff', 'Code changes', diff, 7)).toBe('server.mjs:11 ("+const b = 3;")');
+    expect(describeLine('diff', 'Code changes', diff, 8)).toBe('server.mjs:12 ("+const c = 4;")');
+    expect(describeLine('spec', 'Spec', '# T\nline two', 2)).toBe('Spec, line 2 ("line two")');
+  });
+});

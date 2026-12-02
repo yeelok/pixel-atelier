@@ -9,7 +9,7 @@ _Living log for the overnight MVP build on branch `claude/factory-mvp`. Newest f
 | 1 | Orchestrator core: Postgres + Drizzle, XState run machine, job queue, event bus + SSE, fake runtime | Done |
 | 2 | Claude Code CLI runtime + stream-json parser | Done (real-CLI smoke test blocked: CLI not logged in) |
 | 3 | Watchdog (FR-018) | Done (engine + executor progress signals) |
-| 4 | `factory-runner` image | Pending |
+| 4 | `factory-runner` image | Done (image, orchestrator Dockerfile, `deploy/compose.yaml`, VM guide) |
 | 5 | GitProvider (GitHub) | Done (Octokit, mocked fetch in tests) |
 | 6 | Port allocator + deploy | Done (preview + deploy services, Docker and local containers) |
 | 7 | Web dashboard + gate views | Pending |
@@ -29,6 +29,8 @@ Each links to an ADR or doc where it matters. Review these first.
 - **[ADR-0005](adr/0005-workspace-trust-and-sandbox.md)** (Proposed): agents' workspaces are untrusted. Work is fetched into a trusted bare mirror per project, and only the mirror pushes. Agent-written reports are read without following symlinks.
 - Stage executor: the PM, Architect and Engineer agents commit inside the sandbox. The orchestrator runs install/test/build itself and treats red checks as a retry with the log fed back. The review stage also runs CI and a Reviewer agent, and blocker/major findings send the run back to Build. The deploy stage merges (a GitHub PR squash when a token is set, otherwise a local fast-forward), deploys, and then has QA check every acceptance criterion against the running app.
 - `RUNTIME=fake` builds a real two-route Node app with scripted agents, so the dashboard can be demoed without Claude usage. It is the default runtime until a token is configured.
+- One runner image for agents, checks, previews and deployed apps, so build and production use the same toolchain. The image is about 2 GB because of Chromium for QA.
+- Compose always passes the paths of optional secret files. A missing file means that integration is off, so one compose file serves every setup.
 - Without `DATABASE_URL` the orchestrator uses file-backed PGlite and an in-memory queue (development only).
 - Pinned `pg-boss` to **12.40.0** instead of 12.40.1: pnpm's minimum-release-age policy rejected the 2-day-old release, and I chose not to add a policy exception.
 
@@ -38,6 +40,12 @@ Each links to an ADR or doc where it matters. Review these first.
 2. **Q-007** (sprite tool) and **Q-013** (vision goals) are still open. The office uses placeholder blocks meanwhile.
 
 ## Log
+
+- 2026-12-03: Slice 4 committed.
+  - Runner image: Node 24, Claude Code 2.1.328, Playwright 1.65.1 with Chromium, uid 1000.
+  - Orchestrator image, compose stack and VM setup guide in `deploy/README.md`.
+  - Smoke-tested the real Docker sandbox with fake agents (`scripts/drive-run.mjs`): checks ran in runner containers, the preview served the app at the release gate, and the deployed app container served it after approval.
+  - Fixed a Docker health probe that read the exit code before the check finished.
 
 - 2026-12-03: Slices 2, 3, 5 and 6 committed.
   - Stage executor, agent invoker and verify runner.

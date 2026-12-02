@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { z } from 'zod';
@@ -109,17 +109,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     portRange: { from, to },
     previewHealthTimeoutMs: e.PREVIEW_HEALTH_TIMEOUT_SEC * 1000,
     deployHealthTimeoutMs: e.DEPLOY_HEALTH_TIMEOUT_SEC * 1000,
-    sshKeyFile: e.GIT_SSH_KEY_FILE ?? null,
-    githubTokenFile: e.GITHUB_TOKEN_FILE ?? null,
+    sshKeyFile: optionalFile(e.GIT_SSH_KEY_FILE),
+    githubTokenFile: optionalFile(e.GITHUB_TOKEN_FILE),
     githubOwner: e.GITHUB_OWNER ?? null,
     githubOwnerIsOrg: e.GITHUB_OWNER_IS_ORG,
     gitAuthorName: e.GIT_AUTHOR_NAME,
     gitAuthorEmail: e.GIT_AUTHOR_EMAIL,
-    secretsKeyFile: e.SECRETS_KEY_FILE ?? null,
+    secretsKeyFile: optionalFile(e.SECRETS_KEY_FILE),
     watchdogSameFailures: e.WATCHDOG_SAME_FAILURES,
     watchdogNoProgressMs: e.WATCHDOG_NO_PROGRESS_MIN * 60_000,
     logLevel: e.LOG_LEVEL,
   };
+}
+
+/**
+ * Optional integrations (SSH key, GitHub token, secrets key) are off when their file is absent,
+ * so one compose file serves every setup.
+ */
+function optionalFile(path: string | undefined): string | null {
+  return path && existsSync(path) ? path : null;
 }
 
 /** Read a secret file (trimmed). Never logged. */
