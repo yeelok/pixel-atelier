@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Building2, LayoutDashboard } from 'lucide-react';
+import { Bell, Building2, LayoutList } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -10,8 +10,8 @@ import { formatCost } from '@/lib/stages';
 import { useFactory } from './factory-context';
 
 const NAV = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/office', label: 'Office', icon: Building2 },
+  { href: '/', label: 'Office', icon: Building2 },
+  { href: '/dashboard', label: 'List', icon: LayoutList },
 ];
 
 export function Header() {
@@ -21,7 +21,12 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-panel/90 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:gap-4">
+      <div
+        className={cn(
+          'mx-auto flex h-14 items-center gap-2 px-4 sm:gap-4',
+          path !== '/' && 'max-w-7xl',
+        )}
+      >
         <Link href="/" className="font-mono text-sm font-bold tracking-tight whitespace-nowrap">
           ▚ PixelAtelier
         </Link>
@@ -41,7 +46,8 @@ export function Header() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2 text-xs text-fg-muted sm:gap-4">
-          {usage && (
+          {/* The office's bottom bar shows these on the home page. */}
+          {usage && path !== '/' && (
             <span title="Runtime and spend so far" className="hidden sm:inline">
               {usage.runtime} · {usage.activeRuns}/{usage.concurrency} active · {usage.queueLength}{' '}
               queued · {formatCost(usage.totalCostUsd)}
@@ -68,7 +74,7 @@ export function Header() {
             </span>
           </span>
           <Link
-            href="/#inbox"
+            href="/?panel=inbox"
             className="relative inline-flex size-8 items-center justify-center rounded-md hover:bg-muted"
             aria-label={`Inbox, ${String(unread)} unread`}
           >

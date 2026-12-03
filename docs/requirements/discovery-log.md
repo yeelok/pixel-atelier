@@ -121,3 +121,15 @@ Owner accepted ADR-0003 (2026-12-03). Project moves from Discovery to Setup.
 
 **Notes:** pixtuoid was used only as a style reference: its README and screenshots were read, not its code or sprite files. Changes FR-021's style wording; ADR-0006 updated.
 
+## 2026-12-03 — Session 4 (office as the home page)
+
+| # | Topic | Owner decision |
+|---|---|---|
+| 41 | Character size | "Make the characters bigger, more like pixtuoid": chibi people about twice the old size relative to the room (20×24 art pixels, big heads) |
+| 42 | Character animation | "Add more animation on the characters like pixtuoid": a four-frame walk with arm swing and a step dip, typing, blinking, breathing, dozing head-down with a drifting "z", thinking, a raised hand when waiting, cheering on a deploy, sipping coffee |
+| 43 | Idle movement | "Add some movement on the characters (when it's idle, walk to the break room, etc.)", after checking how pixtuoid does it: idle agents get up now and then and walk (around walls, through doorways) to the coffee machine, fridge, water cooler, sofa, lounge, a window or a bookshelf. They chat when two meet, bring coffee back, and hurry to their desk when work arrives |
+| 44 | Home page | "Make the office view the default main view of the dashboard": `/` is the office; `/office` redirects there |
+| 45 | Dashboard features in the office | "Integrate all the features from the existing dashboard into the office view", with a bottom bar like pixtuoid's for status and messages: the bar shows live status, counts and spend, a ticker of the latest message, and buttons (with one-key shortcuts) for New run, Runs, Inbox, Apps, Team, Log and Help. Runs and gate reviews open in a drawer over the floor. The old dashboard stays as the list view at `/dashboard` |
+
+**Notes:** this time pixtuoid's source was read, as the owner asked (Q43), to learn how its people move: idle trips, stay times, A* routes, chat turns, walk speeds and the footer. The behaviour was re-implemented in our own code with our own numbers and art; no code or sprites were copied ([research note](../research/2026-12-03-pixtuoid-office-behaviour.md)). New FR-023; FR-021 notes updated; ADR-0006 revised.
+

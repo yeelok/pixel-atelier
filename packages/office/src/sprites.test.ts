@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FLOOR, TILE, WALL_TILES } from './layout.js';
+import { FLOOR, FURNITURE, TILE, WALL_TILES } from './layout.js';
 import {
   CLEAR,
   blueprint,
@@ -14,6 +14,7 @@ import {
   floorBitmap,
   folder,
   fromGrid,
+  furnitureBitmap,
   getPx,
   glyph,
   icon,
@@ -31,28 +32,73 @@ import {
   wallBitmap,
   waterCooler,
   whiteboard,
+  PERSON,
   type Pose,
 } from './sprites.js';
 import { toolGlow } from './state.js';
 
 describe('sprites', () => {
-  it('builds every person pose, facing and hair style at 12x17', () => {
-    const poses: Pose[] = ['stand', 'walk1', 'walk2', 'type1', 'type2'];
-    for (const style of ['short', 'long', 'bun'] as const)
+  const look = (style: 'short' | 'long' | 'bun' | 'spiky' = 'short') => ({
+    ...lookFor('engineer', 0x2f9e44),
+    style,
+  });
+  const topRow = (b: ReturnType<typeof person>) => {
+    for (let y = 0; y < b.h; y++)
+      for (let x = 0; x < b.w; x++) if (getPx(b, x, y) !== CLEAR) return y;
+    return -1;
+  };
+  const same = (a: ReturnType<typeof person>, b: ReturnType<typeof person>) =>
+    a.px.every((c, i) => c === b.px[i]);
+
+  it('builds every pose, frame, facing and hair style at the person size', () => {
+    const poses: Pose[] = [
+      'stand',
+      'walk',
+      'type',
+      'think',
+      'sleep',
+      'sit',
+      'cheer',
+      'hand',
+      'drink',
+    ];
+    for (const style of ['short', 'long', 'bun', 'spiky'] as const)
       for (const facing of ['front', 'back'] as const)
-        for (const pose of poses) {
-          const b = person({ ...lookFor('engineer', 0x2f9e44), style }, { pose, facing });
-          expect([b.w, b.h]).toEqual([12, 17]);
-        }
+        for (const pose of poses)
+          for (const frame of [0, 1, 2, 3]) {
+            const b = person(look(style), { pose, facing, frame, carry: frame === 1 });
+            expect([b.w, b.h]).toEqual([PERSON.w, PERSON.h]);
+            // Feet always touch the bottom row.
+            expect(b.px.slice(-b.w).some((c) => c !== CLEAR)).toBe(true);
+          }
   });
 
-  it('recolours the shirt and closes eyes when asleep', () => {
-    const look = { ...lookFor('pm', 0xd9480f), style: 'short' as const };
-    const awake = person(look);
-    const asleep = person(look, { eyesClosed: true });
-    expect(getPx(awake, 4, 10)).toBe(0xd9480f);
-    expect(getPx(awake, 4, 5)).toBe(0x1b1b24);
-    expect(getPx(asleep, 4, 5)).not.toBe(0x1b1b24);
+  it('animates walking and typing frame by frame', () => {
+    const walk = (frame: number) => person(look(), { pose: 'walk', frame });
+    expect(same(walk(0), walk(2))).toBe(false);
+    // The body dips a pixel as each foot lands.
+    expect(topRow(walk(0))).toBe(topRow(walk(1)) + 1);
+    const type = (frame: number) => person(look(), { pose: 'type', frame });
+    expect(same(type(0), type(1))).toBe(false);
+  });
+
+  it('sits lower, blinks, raises arms and carries a mug', () => {
+    const standing = person(look());
+    expect(topRow(person(look(), { pose: 'sit' }))).toBe(topRow(standing) + 2);
+    // Front-facing eyes are at (7,7); a blink closes them.
+    expect(getPx(standing, 7, 7)).toBe(0x1b1b24);
+    expect(getPx(person(look(), { blink: true }), 7, 7)).not.toBe(0x1b1b24);
+    expect(getPx(person(look(), { pose: 'sleep' }), 7, 13)).not.toBe(0x1b1b24);
+    // Raised arms reach past the 16-pixel body.
+    const cheer = person(look(), { pose: 'cheer' });
+    const outside = (b: ReturnType<typeof person>, x: number) =>
+      Array.from({ length: b.h }, (_, y) => getPx(b, x, y)).some((c) => c !== CLEAR);
+    expect(outside(cheer, 1) && outside(cheer, 18)).toBe(true);
+    expect(outside(standing, 1)).toBe(false);
+    expect(person(look(), { carry: true }).px).toContain(0xf8f9fa);
+    expect(standing.px).not.toContain(0xf8f9fa);
+    // The shirt takes the role colour.
+    expect(getPx(standing, 7, 13)).toBe(0x2f9e44);
   });
 
   it('gives each agent a stable look', () => {
@@ -83,6 +129,13 @@ describe('sprites', () => {
       expect(b.px.some((c) => c !== CLEAR)).toBe(true);
     }
     expect(() => fromGrid(['kk', 'k'])).toThrow(/not 2 wide/);
+  });
+
+  it('sizes floor furniture the way the layout says', () => {
+    for (const f of FURNITURE) {
+      const b = furnitureBitmap(f);
+      expect([f.kind, b.w, b.h]).toEqual([f.kind, f.w, f.h]);
+    }
   });
 
   it('draws the floor and window wall at the right size', () => {

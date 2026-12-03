@@ -6,7 +6,15 @@
  * Grids use one character per pixel; `.` is transparent. Upper-case recolour targets (H hair,
  * S skin, T shirt, P trousers, F folder) are filled per agent or project.
  */
-import { FLOOR, TILE, WALL_TILES, ZONES, type ZoneId } from './layout.js';
+import {
+  FLOOR,
+  TILE,
+  WALL_TILES,
+  ZONES,
+  partitions,
+  type Furniture,
+  type ZoneId,
+} from './layout.js';
 
 export type Bitmap = { w: number; h: number; px: number[] };
 /** Transparent pixel. */
@@ -130,104 +138,242 @@ export function fromGrid(rows: string[], overrides: Record<string, number> = {})
 }
 
 // ---------- people ----------
+//
+// Chibi proportions: a 12-row head on a 12-row body, drawn in parts (head, torso, legs) so
+// poses mix freely. Front and back views; walking west or east uses the front view. Eyes are
+// two rows (`E` over `e`) so a blink can close them. Each agent's hair, skin and trousers come
+// from its id; the shirt is the role colour.
 
-export type HairStyle = 'short' | 'long' | 'bun';
-export type Pose = 'stand' | 'walk1' | 'walk2' | 'type1' | 'type2';
+export type HairStyle = 'short' | 'long' | 'bun' | 'spiky';
+export type Pose =
+  'stand' | 'walk' | 'type' | 'think' | 'sleep' | 'sit' | 'cheer' | 'hand' | 'drink';
+export type Facing = 'front' | 'back';
 
-const HEAD_FRONT: Record<HairStyle, string[]> = {
-  short: [
-    '...kkkkkk...',
-    '..kHHHHHHk..',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.kHSSSSSSHk.',
-    '.kSSeSSeSSk.',
-    '.kSSSSSSSSk.',
-    '..kSSssSSk..',
-    '...kkkkkk...',
+const SHORT_LOWER = [
+  '.kHSSSSSSSSSSHk.',
+  '.kSSSESSSSESSSk.',
+  '.kSSSeSSSSeSSSk.',
+  '.kSrSSSSSSSSrSk.',
+  '..kSSSSssSSSSk..',
+  '...kkkkkkkkkk...',
+];
+const BACK_LOWER = [
+  '.kHHHHHHHHHHHHk.',
+  '.kSHHHHHHHHHHSk.',
+  '.khHHHHHHHHHHhk.',
+  '..khhhHHHHhhhk..',
+  '...kkkkkkkkkk...',
+];
+
+const HEAD: Record<Facing, Record<HairStyle, string[]>> = {
+  front: {
+    short: [
+      '.....kkkkkk.....',
+      '...kkHHHHHHkk...',
+      '..kHHHHHHHHHHk..',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHSSHHHSSSHHk.',
+      ...SHORT_LOWER,
+    ],
+    spiky: [
+      '...k..k..k..k...',
+      '..kHkkHkkHkkHk..',
+      '..kHHHHHHHHHHk..',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHSHHSSHHSSHHk.',
+      ...SHORT_LOWER,
+    ],
+    bun: [
+      '......kkkk......',
+      '.....kHHHHk.....',
+      '...kkkHHHHkkk...',
+      '..kHHHHHHHHHHk..',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHSSSHHSSSHHk.',
+      ...SHORT_LOWER,
+    ],
+    long: [
+      '.....kkkkkk.....',
+      '...kkHHHHHHkk...',
+      '..kHHHHHHHHHHk..',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHSSHHSSHHHk.',
+      '.kHHSSSSSSSSHHk.',
+      '.kHSSESSSSESSHk.',
+      '.kHSSeSSSSeSSHk.',
+      '.kHrSSSSSSSSrHk.',
+      '.kHHSSSssSSSHHk.',
+      '.kHHkkkkkkkkHHk.',
+    ],
+  },
+  back: {
+    short: [
+      '.....kkkkkk.....',
+      '...kkHHHHHHkk...',
+      '..kHHHHHHHHHHk..',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      ...BACK_LOWER,
+    ],
+    spiky: [
+      '...k..k..k..k...',
+      '..kHkkHkkHkkHk..',
+      '..kHHHHHHHHHHk..',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      ...BACK_LOWER,
+    ],
+    bun: [
+      '......kkkk......',
+      '.....kHHHHk.....',
+      '...kkkHHHHkkk...',
+      '..kHHHHHHHHHHk..',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      ...BACK_LOWER,
+    ],
+    long: [
+      '.....kkkkkk.....',
+      '...kkHHHHHHkk...',
+      '..kHHHHHHHHHHk..',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.kHHHHHHHHHHHHk.',
+      '.khHHHHHHHHHHhk.',
+      '.khHHHHHHHHHHhk.',
+    ],
+  },
+};
+
+/** Long hair falls over the shoulders (front) or down the back. Drawn over the torso. */
+const HAIR_TAIL: Record<Facing, string[]> = {
+  front: ['.kHk........kHk.', '.khk........khk.', '.kk..........kk.'],
+  back: ['..khHHHHHHHHhk..', '...khhhhhhhhk...', '....kkkkkkkk....'],
+};
+
+type Torso = 'idle' | 'swing' | 'type1' | 'type2' | 'fold' | 'mug' | 'up1' | 'up2' | 'rest';
+
+const TORSO: Record<Torso, string[]> = {
+  idle: [
+    '..kTTTTTTTTTTk..',
+    '.kTTTTTTTTTTTTk.',
+    '.kTkTTTTTTTTkTk.',
+    '.kTkTTTTTTTTkTk.',
+    '.kSkTTTTTTTTkSk.',
   ],
-  long: [
-    '...kkkkkk...',
-    '..kHHHHHHk..',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.kHHSSSSHHk.',
-    '.kHSeSSeSHk.',
-    '.kHSSSSSSHk.',
-    '.kHHSssSHHk.',
-    '..kHkkkkHk..',
+  // Left hand swung forward, right hand back (mirror for the other step).
+  swing: [
+    '..kTTTTTTTTTTk..',
+    '.kTTTTTTTTTTTTk.',
+    '.kTkTTTTTTTTkTk.',
+    '.kSkTTTTTTTTkTk.',
+    '.kkkTTTTTTTTkSk.',
   ],
-  bun: [
-    '....kkkk....',
-    '...kHHHHk...',
-    '..kkHHHHkk..',
-    '.kHHHHHHHHk.',
-    '.kHSSSSSSHk.',
-    '.kSSeSSeSSk.',
-    '.kSSSSSSSSk.',
-    '..kSSssSSk..',
-    '...kkkkkk...',
+  // Forearms reach in to the keyboard; one hand lifts on the second frame.
+  type1: [
+    '..kTTTTTTTTTTk..',
+    '.kTTTTTTTTTTTTk.',
+    '.kTtTTTTTTTTtTk.',
+    '.kTTtTTTTTTtTTk.',
+    '.kTTSSkTTkSSTTk.',
+  ],
+  type2: [
+    '..kTTTTTTTTTTk..',
+    '.kTTTTTTTTTTTTk.',
+    '.kTtTTTTTTTTtTk.',
+    '.kTTSSTTTTtTTTk.',
+    '.kTTttkTTkSSTTk.',
+  ],
+  // Arms folded on the desk, for a nap.
+  fold: [
+    '..kTTTTTTTTTTk..',
+    '.kTTTTTTTTTTTTk.',
+    'kTTTTTTTTTTTTTTk',
+    'kSSttttttttttSSk',
+    '.kkkkkkkkkkkkkk.',
+  ],
+  // Holding a mug in front (the mug is drawn on top).
+  mug: [
+    '..kTTTTTTTTTTk..',
+    '.kTTTTTTTTTTTTk.',
+    '.kTkTTTTTTTTtTk.',
+    '.kTkTTTTTTTtTTk.',
+    '.kSkTTTTTTSSTTk.',
+  ],
+  // One arm up (the arm is drawn beside the head).
+  up1: [
+    '..kTTTTTTTTTTk..',
+    '.kTTTTTTTTTTTTk.',
+    '.kTkTTTTTTTTTTk.',
+    '.kTkTTTTTTTTTTk.',
+    '.kSkTTTTTTTTTTk.',
+  ],
+  up2: [
+    '..kTTTTTTTTTTk..',
+    '.kTTTTTTTTTTTTk.',
+    '.kTTTTTTTTTTTTk.',
+    '.kTTTTTTTTTTTTk.',
+    '.kTTTTTTTTTTTTk.',
+  ],
+  // Hand to chin, thinking.
+  rest: [
+    '..kTTTTTTTTTTk..',
+    '.kTTTTTTTTTTTTk.',
+    '.kTkTTTTTTTtTTk.',
+    '.kTkTTTTTTtTTTk.',
+    '.kSkTTTTTTSSTTk.',
   ],
 };
 
-const HEAD_BACK: Record<HairStyle, string[]> = {
-  short: [
-    '...kkkkkk...',
-    '..kHHHHHHk..',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.khHHHHHHhk.',
-    '..khhhhhhk..',
-    '...kkkkkk...',
-  ],
-  long: [
-    '...kkkkkk...',
-    '..kHHHHHHk..',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.khHHHHHHhk.',
-    '..kkkkkkkk..',
-  ],
-  bun: [
-    '....kkkk....',
-    '...kHHHHk...',
-    '..kkHHHHkk..',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.kHHHHHHHHk.',
-    '.khHHHHHHhk.',
-    '..khhhhhhk..',
-    '...kkkkkk...',
-  ],
-};
+type Legs = 'stand' | 'step' | 'sit';
 
-const TORSO: Record<Pose, string[]> = {
-  stand: ['..kTTTTTTk..', '.kTTTTTTTTk.', '.kTtTTTTtTk.', '.kSkTTTTkSk.'],
-  walk1: ['..kTTTTTTk..', '.kTTTTTTTTk.', '.kStTTTTtTk.', '.kkkTTTTkSk.'],
-  walk2: ['..kTTTTTTk..', '.kTTTTTTTTk.', '.kTtTTTTtSk.', '.kSkTTTTkkk.'],
-  type1: ['..kTTTTTTk..', '.kTTTTTTTTk.', '.kTtSTTTtTk.', '.kkkTTTTkSk.'],
-  type2: ['..kTTTTTTk..', '.kTTTTTTTTk.', '.kTtTTTStTk.', '.kSkTTTTkkk.'],
-};
-
-const LEGS: Record<Pose, string[]> = {
-  stand: ['..kPPPPPPk..', '..kPPkkPPk..', '..kPk..kPk..', '..kk....kk..'],
-  walk1: ['..kPPPPPPk..', '..kPPkkPPk..', '..kPk..kk...', '..kk........'],
-  walk2: ['..kPPPPPPk..', '..kPPkkPPk..', '...kk..kPk..', '........kk..'],
-  type1: ['..kPPPPPPk..', '..kPPkkPPk..', '..kPk..kPk..', '..kk....kk..'],
-  type2: ['..kPPPPPPk..', '..kPPkkPPk..', '..kPk..kPk..', '..kk....kk..'],
+const LEGS: Record<Legs, string[]> = {
+  stand: [
+    '.kkkPPPPPPPPkkk.',
+    '...kPPPPPPPPk...',
+    '...kPPPkkPPPk...',
+    '...kPPk..kPPk...',
+    '...kPPk..kPPk...',
+    '...kBBk..kBBk...',
+    '...kkkk..kkkk...',
+  ],
+  // Left foot forward (longer), right foot lifted behind.
+  step: [
+    '.kkkPPPPPPPPkkk.',
+    '...kPPPPPPPPk...',
+    '...kPPPkkPPPk...',
+    '...kPPk..kPPk...',
+    '...kPPk..kBBk...',
+    '...kBBk..kkkk...',
+    '...kkkk.........',
+  ],
+  sit: [
+    '.kkkPPPPPPPPkkk.',
+    '..kPPPPPPPPPPk..',
+    '..kPPPPkkPPPPk..',
+    '..kBBBk..kBBBk..',
+    '..kkkkk..kkkkk..',
+  ],
 };
 
 export type Look = { hair: number; skin: number; shirt: number; pants: number; style: HairStyle };
 
 const HAIR = [0x2b1d16, 0x4a2f1f, 0x8d5524, 0xd9a441, 0x1f1f1f, 0xb5651d, 0x9a9a9a, 0x6b2737];
 const SKIN = [0xf6d2b0, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524];
-const PANTS = [0x3b3f5c, 0x2f3542, 0x4b3b2f, 0x34495e];
-const STYLES: HairStyle[] = ['short', 'long', 'bun', 'short'];
+const PANTS = [0x3b3f5c, 0x2f3542, 0x4b3b2f, 0x34495e, 0x5c4b6b];
+const STYLES: HairStyle[] = ['short', 'long', 'bun', 'spiky', 'short', 'long'];
 
 /** A stable look per agent id; the shirt is the role colour. */
 export function lookFor(id: string, shirt: number): Look {
@@ -236,23 +382,159 @@ export function lookFor(id: string, shirt: number): Look {
   return { hair: pick(HAIR), skin: pick(SKIN), pants: pick(PANTS), style: pick(STYLES), shirt };
 }
 
-export const PERSON = { w: 12, h: 17 };
+/** Person bitmaps are this size, feet centred on the bottom row. */
+export const PERSON = { w: 20, h: 24 };
+/** The figure is 16 wide; the margin leaves room for raised arms. */
+const OX = 2;
 
-/** A 12×17 person, feet at the bottom row. */
-export function person(
-  look: Look,
-  opts: { pose?: Pose; facing?: 'front' | 'back'; eyesClosed?: boolean } = {},
-): Bitmap {
-  const pose = opts.pose ?? 'stand';
-  const head = (opts.facing === 'back' ? HEAD_BACK : HEAD_FRONT)[look.style];
-  const rows = [...head, ...TORSO[pose], ...LEGS[pose]];
-  return fromGrid(rows, {
-    H: look.hair,
-    S: look.skin,
-    T: look.shirt,
-    P: look.pants,
-    ...(opts.eyesClosed && { e: shade(look.skin, 0.6) }),
+export type PersonOptions = {
+  pose?: Pose;
+  /** Animation frame: walk 0–3, type 0–3; other poses ignore it. */
+  frame?: number;
+  facing?: Facing;
+  /** Eyes shut (a blink). Sleeping always has them shut. */
+  blink?: boolean;
+  /** Seated (at a desk or on a sofa): sinks two rows, legs bent. */
+  seated?: boolean;
+  /** Carrying a mug of coffee. */
+  carry?: boolean;
+};
+
+const mirror = (rows: string[]) => rows.map((r) => Array.from(r).reverse().join(''));
+
+function paint(b: Bitmap, rows: string[], x0: number, y0: number, pal: Record<string, number>) {
+  rows.forEach((row, y) => {
+    Array.from(row).forEach((ch, x) => {
+      if (ch === '.') return;
+      const c = pal[ch];
+      if (c === undefined) throw new Error(`unknown pixel "${ch}"`);
+      setPx(b, x0 + x, y0 + y, c);
+    });
   });
+}
+
+/** One arm raised beside the head, on the viewer's right (or left with `left`). */
+function raisedArm(b: Bitmap, top: number, pal: Record<string, number>, left = false) {
+  const k = pal.k ?? 0;
+  const x = left ? OX - 1 : OX + 14;
+  fillRect(b, x, top, 3, 12, k);
+  fillRect(b, x + 1, top + 3, 1, 9, pal.T ?? 0);
+  fillRect(b, x + 1, top + 1, 1, 2, pal.S ?? 0);
+}
+
+/** A 20×24 person, feet at the bottom centre. */
+export function person(look: Look, opts: PersonOptions = {}): Bitmap {
+  const pose = opts.pose ?? 'stand';
+  const facing = pose === 'sleep' ? 'front' : (opts.facing ?? 'front');
+  const frame = (((opts.frame ?? 0) % 4) + 4) % 4;
+  const shut = pose === 'sleep' || opts.blink === true;
+  const pal: Record<string, number> = {
+    ...PALETTE,
+    H: look.hair,
+    h: shade(look.hair, 0.72),
+    S: look.skin,
+    s: shade(look.skin, 0.8),
+    T: look.shirt,
+    t: shade(look.shirt, 0.72),
+    P: look.pants,
+    p: shade(look.pants, 0.72),
+    r: mix(look.skin, 0xe8590c, 0.28),
+    E: shut ? look.skin : (PALETTE.e ?? 0),
+    e: shut ? shade(look.skin, 0.6) : (PALETTE.e ?? 0),
+  };
+  const b = bitmap(PERSON.w, PERSON.h);
+  const seated =
+    opts.seated === true ||
+    pose === 'type' ||
+    pose === 'think' ||
+    pose === 'sleep' ||
+    pose === 'sit';
+  // Seated figures sink 2 rows; a walking step dips a row as the foot lands.
+  const bob = pose === 'walk' && frame % 2 === 0 ? 1 : 0;
+  const headY = (seated ? 2 : 0) + bob;
+  const torsoY = (seated ? 14 : 12) + bob;
+
+  let torso: string[];
+  let legs: string[];
+  switch (pose) {
+    case 'walk':
+      torso = frame === 0 ? TORSO.swing : frame === 2 ? mirror(TORSO.swing) : TORSO.idle;
+      legs = frame === 0 ? LEGS.step : frame === 2 ? mirror(LEGS.step) : LEGS.stand;
+      break;
+    case 'type':
+      torso =
+        frame === 0 || frame === 2 ? TORSO.type1 : frame === 1 ? TORSO.type2 : mirror(TORSO.type2);
+      legs = LEGS.sit;
+      break;
+    case 'think':
+      torso = TORSO.rest;
+      legs = LEGS.sit;
+      break;
+    case 'sleep':
+      torso = TORSO.fold;
+      legs = LEGS.sit;
+      break;
+    case 'sit':
+      torso = TORSO.idle;
+      legs = LEGS.sit;
+      break;
+    case 'drink':
+      torso = TORSO.mug;
+      legs = LEGS.stand;
+      break;
+    case 'hand':
+      torso = TORSO.up1;
+      legs = LEGS.stand;
+      break;
+    case 'cheer':
+      torso = TORSO.up2;
+      legs = LEGS.stand;
+      break;
+    case 'stand':
+      torso = TORSO.idle;
+      legs = LEGS.stand;
+      break;
+  }
+  if (seated) legs = LEGS.sit;
+
+  const legsY = PERSON.h - legs.length;
+  paint(b, legs, OX, legsY, pal);
+  paint(b, torso, OX, torsoY, pal);
+  if (pose === 'sleep') {
+    // Head down on folded arms.
+    paint(b, HEAD.front[look.style], OX, 6, pal);
+  } else {
+    paint(b, HEAD[facing][look.style], OX, headY, pal);
+    if (look.style === 'long') paint(b, HAIR_TAIL[facing], OX, headY + 12, pal);
+  }
+  if (pose === 'hand') raisedArm(b, headY + 1, pal);
+  if (pose === 'cheer') {
+    const lift = frame % 2;
+    raisedArm(b, headY + lift, pal);
+    raisedArm(b, headY + 1 - lift, pal, true);
+  }
+  if (pose === 'drink' || (opts.carry === true && pose !== 'sleep' && pose !== 'type')) {
+    mugAt(b, OX + 10, torsoY + 1);
+  }
+  return b;
+}
+
+/** A coffee mug on its own (5×4, with the handle), for a desk. */
+export function mug(): Bitmap {
+  const b = bitmap(5, 4);
+  mugAt(b, 0, 0);
+  return b;
+}
+
+/** A 4×4 coffee mug with its handle, top-left at (x, y). */
+function mugAt(b: Bitmap, x: number, y: number) {
+  const k = PALETTE.k ?? 0;
+  strokeRect(b, x, y, 4, 4, k);
+  fillRect(b, x + 1, y + 1, 2, 2, 0xf8f9fa);
+  setPx(b, x + 1, y + 1, 0x6f4e37);
+  setPx(b, x + 2, y + 1, 0x6f4e37);
+  setPx(b, x + 4, y + 1, k);
+  setPx(b, x + 4, y + 2, k);
 }
 
 // ---------- furniture ----------
@@ -790,28 +1072,28 @@ export function floorBitmap(): Bitmap {
   // Glass partitions: a frame line with posts, and a doorway in the middle of each side.
   const glass = 0x6c7f8d;
   const post = 0x3d4a55;
-  const door = 2 * TILE;
-  const edge = (x0: number, y0: number, len: number, horizontal: boolean) => {
-    const gapStart = Math.floor(len / 2 - door / 2);
-    for (let i = 0; i < len; i++) {
-      if (i >= gapStart && i < gapStart + door) continue;
-      const x = horizontal ? x0 + i : x0;
-      const y = horizontal ? y0 : y0 + i;
-      const c = i % TILE === 0 || i === gapStart - 1 || i === gapStart + door ? post : glass;
+  for (const w of partitions()) {
+    const [g0, g1] = w.gap;
+    for (let i = 0; i < w.len; i++) {
+      if (i >= g0 && i < g1) continue;
+      const x = w.horizontal ? w.x + i : w.x;
+      const y = w.horizontal ? w.y : w.y + i;
+      const c = i % TILE === 0 || i === g0 - 1 || i === g1 ? post : glass;
       setPx(b, x, y, c);
-      setPx(b, horizontal ? x : x + 1, horizontal ? y + 1 : y, shade(c, 1.3));
+      setPx(b, w.horizontal ? x : x + 1, w.horizontal ? y + 1 : y, shade(c, 1.3));
     }
-  };
-  for (const z of Object.values(ZONES)) {
-    const { x, y, w, h } = z.rect;
-    if (y > 0) edge(x * TILE, y * TILE, w * TILE, true);
-    if (y + h < FLOOR.h) edge(x * TILE, (y + h) * TILE - 2, w * TILE, true);
-    if (x > 0) edge(x * TILE, y * TILE, h * TILE, false);
-    if (x + w < FLOOR.w) edge((x + w) * TILE - 2, y * TILE, h * TILE, false);
-    const label = z.label.toUpperCase();
-    drawText(b, label, x * TILE + 5, y * TILE + 5, shade(MATERIAL[z.id].color, 0.62));
   }
-  // Side walls and the front edge (with the entrance by reception).
+  // Room names on small plates: on the partition above each room, or at the top edge of the
+  // rooms along the window wall. Up there they stay clear of desks and name tags.
+  for (const z of Object.values(ZONES)) {
+    const { x, y } = z.rect;
+    const label = z.label.toUpperCase();
+    const px0 = x * TILE + 6;
+    const py0 = y === 0 ? 1 : y * TILE - 3;
+    const w = textWidth(label) + 4;
+    fillRect(b, px0, py0, w, FONT.h + 2, 0x2b2230);
+    drawText(b, label, px0 + 2, py0 + 1, shade(MATERIAL[z.id].color, 1.05));
+  } // Side walls and the front edge (with the entrance by reception).
   const wall = 0x5a4e64;
   fillRect(b, 0, 0, 3, H, wall);
   fillRect(b, W - 3, 0, 3, H, wall);
@@ -891,4 +1173,32 @@ export function wallBitmap(daylightLevel: number, solid: [number, number][] = []
   fillRect(b, 0, H - 2, W, 2, 0x3a3242);
   fillRect(b, 0, 0, W, 2, 0x3a3242);
   return b;
+}
+
+/** The art for a piece of floor furniture (its size matches the layout's `w`×`h`). */
+export function furnitureBitmap(f: Furniture): Bitmap {
+  switch (f.kind) {
+    case 'plant':
+      return plant();
+    case 'shelf':
+      return bookshelf(f.variant ?? 1);
+    case 'cooler':
+      return waterCooler();
+    case 'bench':
+      return testBench();
+    case 'fridge':
+      return fridge();
+    case 'coffee':
+      return coffeeMachine();
+    case 'sofa':
+      return sofa(f.w);
+    case 'reception':
+      return desk(f.w, f.h, 0xa0704a);
+    case 'meeting':
+      return desk(f.w, f.h, 0xc8a27a);
+    case 'chair':
+      return chair();
+    case 'rack':
+      return serverRack();
+  }
 }

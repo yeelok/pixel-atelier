@@ -34,6 +34,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
   - ADR-0006.
   (2026-12-03)
 - The office view is now top-down pixel art in the style of pixtuoid, with original sprites, a pixel font, a window wall that follows the time of day, and monitor glow by tool. FR-021 and ADR-0006 updated (2026-12-03).
+- The office is the home page (FR-023), with a pixtuoid-style bottom bar: live status, a message ticker, and panels for new run, runs, inbox, apps, team, log and help, with one-key shortcuts. Runs and gate reviews open in a drawer over the floor. The old dashboard moved to `/dashboard` (the list view), with a pipeline board. `/office` redirects to `/` (2026-12-03).
+- Bigger chibi people (20×24) with a four-frame walk, typing, blinking, breathing, dozing, thinking, a raised hand, cheering and coffee. Idle agents wander to the coffee machine, cooler, sofa, lounge and other spots along A* routes through doorways, chat when they meet, and hurry back when work arrives (`nav.ts`, `behavior.ts`). Research note on how pixtuoid does it (2026-12-03).
 - Playwright e2e suite (`tests/e2e`, `pnpm e2e`) and an `e2e` CI job: a run through all gates with a rework round, deploy, the office view and phone width (2026-12-03).
 - `images/factory-runner` Dockerfile, orchestrator Dockerfile, `deploy/compose.yaml` with `.env.example`, and a VM setup guide. The orchestrator creates its Docker networks on start (2026-12-03).
 - Owner gate comments now reach agents as file:line (diffs) or quoted lines (docs) (2026-12-03).

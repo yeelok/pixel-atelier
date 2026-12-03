@@ -37,6 +37,8 @@ Each links to an ADR or doc where it matters. Review these first.
 - Without `DATABASE_URL` the orchestrator uses file-backed PGlite and an in-memory queue (development only).
 - **[ADR-0006](adr/0006-office-renderer.md)** (Proposed): the office uses PixiJS 8 directly, not `@pixi/react` as ADR-0003 said. Office state is a pure reducer over events, so it is unit-tested and replayed from recorded events. All art is data in `sprites.ts`. Sound is off by default.
 - The office shows one shared floor with colour-coded folders per project (not one floor per project).
+- Office home (FR-023): panels and the run drawer live in the URL (`?panel=inbox`, `?run=ID`), so the header bell, links and the back button work. Shortcuts use single keys and are ignored while typing.
+- Idle agents wander only while idle and never with reduced motion. Spots hold one person each. Small talk is a fixed list of our own lines.
 - The Playwright suite runs the **built** orchestrator (fake agents, local sandbox, fresh PGlite) and web app. It is kept out of `pnpm check` (needs a browser, adds builds) and runs as its own `e2e` job in CI.
 - Pinned `pg-boss` to **12.40.0** instead of 12.40.1: pnpm's minimum-release-age policy rejected the 2-day-old release, and I chose not to add a policy exception.
 
@@ -44,9 +46,15 @@ Each links to an ADR or doc where it matters. Review these first.
 
 1. **Log in the standalone `claude` CLI** on the dev Mac (`claude auth status` reports `loggedIn: false`; a probe on 2026-12-03 returned "OAuth session expired"). Until then the opt-in real-CLI smoke test cannot run here. On the factory VM, create the long-lived token with `claude setup-token` and store it as described in `deploy/README.md`.
 2. **Check the new `e2e` CI job** on the first pull request. It passes locally but has not run on GitHub yet (I don't use `gh` for this repo).
-3. **Q-007** (sprite tool) and **Q-013** (vision goals) are still open. The office uses placeholder blocks meanwhile.
+3. **Q-007** (sprite tool) and **Q-013** (vision goals) are still open. The office uses our own hand-drawn sprites meanwhile.
 
 ## Log
+
+- 2026-12-03: Office as the home page, with bigger, livelier people (S4-Q41–Q45).
+  - `/` is the office. A bottom bar shows status and the latest message, and opens every dashboard feature as a panel (N, R, I, A, T, G, ?, M, F keys). Runs open in a drawer. The list view is `/dashboard`.
+  - People are 20×24 chibis: they walk, type, blink, breathe, doze, think, raise a hand, cheer and drink coffee.
+  - Idle agents wander to spots across the office by A* routes, chat when they meet, and hurry back when work arrives. This is pure, seeded and unit-tested (`nav.ts`, `behavior.ts`).
+  - The e2e suite now drives a whole run from the office home page.
 
 - 2026-12-03: Office restyled to a top-down pixel office like pixtuoid, at the owner's request (S3-Q39–Q40). All sprites are our own.
   - The window wall shows a skyline that follows the time of day, with a wall clock, usage TV, whiteboard, blueprint poster and a wall of fame.

@@ -10,16 +10,18 @@ import {
   TextureStyle,
 } from 'pixi.js';
 
+import { Crowd, type AgentInput, type Moment } from './behavior.js';
 import {
   DOOR,
+  FEET,
   FLOOR,
+  FURNITURE,
   OWNER_DESK,
   ROLE_COLOR,
   ROLE_LABEL,
   TILE,
   WALL_TILES,
   ZONES,
-  breakSpot,
   deskOf,
   folderSlot,
   type Point,
@@ -29,35 +31,28 @@ import {
   CLEAR,
   RACK_LEDS,
   blueprint,
-  bookshelf,
   bubble,
   chair,
   clockFace,
-  coffeeMachine,
   corkBoard,
   desk,
   drawText,
   floorBitmap,
   folder,
-  fridge,
+  furnitureBitmap,
   icon,
   lookFor,
   monitorBack,
+  mug,
   nameTag,
   person,
-  plant,
   rug,
-  serverRack,
-  sofa,
-  testBench,
   textBitmap,
   tvFrame,
   wallBitmap,
-  waterCooler,
   whiteboard,
   type Bitmap,
   type Look,
-  type Pose,
 } from './sprites.js';
 import {
   countdown,
@@ -85,9 +80,8 @@ export type RendererOptions = {
   reducedMotion?: boolean;
 };
 
-const WALK_SPEED = 2.6; // tiles per second
-/** Feet sit this far below a seat point, so the desk hides the legs. */
-const FEET = 6;
+/** How recently a deploy must have landed for the team to cheer (ms). */
+const CHEER_MS = 3500;
 const WORLD = { w: FLOOR.w * TILE, top: -WALL_TILES * TILE, h: (FLOOR.h + WALL_TILES) * TILE };
 const STATUS_DOT: Record<OfficeAgent['status'], number> = {
   working: 0x51cf66,
@@ -173,15 +167,14 @@ type AgentView = {
   desk: Sprite;
   monitor: Sprite;
   chair: Sprite;
+  mug: Sprite;
+  steam: Graphics;
   glow: Graphics;
   tag: Dynamic;
   bubble: Dynamic;
   icon: Dynamic;
   look: Look;
   seat: Point;
-  pos: Point;
-  facing: 'front' | 'back';
-  phase: number;
 };
 
 type FolderView = {
@@ -211,12 +204,15 @@ export class OfficeRenderer {
   private readonly leds = new Graphics();
   private readonly ciLamp = new Graphics();
   private readonly racks: Point[] = [];
+  private readonly crowd: Crowd;
   private readonly confetti: { g: Graphics; vx: number; vy: number; life: number }[] = [];
   private readonly seenCelebrations = new Set<string>();
   private selected: OfficeSelection | null = null;
   private followId: string | null = null;
   private time = 0;
   private fitScale = 1;
+  /** The viewer panned or zoomed, so a resize keeps their view instead of refitting. */
+  private moved = false;
   private drag: { x: number; y: number; wx: number; wy: number } | null = null;
   private readonly onWheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -227,7 +223,9 @@ export class OfficeRenderer {
   private constructor(
     private readonly app: Application,
     private readonly opts: RendererOptions,
-  ) {}
+  ) {
+    this.crowd = new Crowd(undefined, { wander: !opts.reducedMotion });
+  }
 
   static async create(el: HTMLElement, opts: RendererOptions = {}): Promise<OfficeRenderer> {
     TextureStyle.defaultOptions.scaleMode = 'nearest';
@@ -285,6 +283,7 @@ export class OfficeRenderer {
     const r = ZONES[id].rect;
     const c = px({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
     const s = Math.max(this.fitScale * 2, 3);
+    this.moved = true;
     this.world.scale.set(s);
     this.world.position.set(
       this.app.screen.width / 2 - c.x * s,
@@ -297,6 +296,7 @@ export class OfficeRenderer {
     // Whole-number scales keep pixels square; only drop below 2× on small screens.
     const scale = s >= 2 ? Math.floor(s * 2) / 2 : s;
     this.fitScale = scale;
+    this.moved = false;
     this.world.scale.set(scale);
     this.world.position.set(
       Math.round((this.app.screen.width - WORLD.w * scale) / 2),
@@ -357,6 +357,7 @@ export class OfficeRenderer {
     stage.on('pointermove', (e) => {
       if (!this.drag) return;
       this.followId = null;
+      this.moved = true;
       this.world.position.set(
         this.drag.wx + e.global.x - this.drag.x,
         this.drag.wy + e.global.y - this.drag.y,
@@ -370,6 +371,7 @@ export class OfficeRenderer {
     this.app.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.app.renderer.on('resize', () => {
       stage.hitArea = this.app.screen;
+      if (!this.moved) this.fit();
     });
     this.app.ticker.add((t) => {
       this.tick(t.deltaMS / 1000);
@@ -377,6 +379,7 @@ export class OfficeRenderer {
   }
 
   private zoomAt(sx: number, sy: number, k: number): void {
+    this.moved = true;
     const s = Math.max(this.fitScale * 0.6, Math.min(10, this.world.scale.x * k));
     const wx = (sx - this.world.x) / this.world.scale.x;
     const wy = (sy - this.world.y) / this.world.scale.y;
@@ -415,40 +418,14 @@ export class OfficeRenderer {
   }
 
   private drawFurniture(): void {
-    // Room by room (tile coords, bottom centre).
-    this.place('plant', plant, { x: 0.7, y: 1.4 });
-    this.place('shelf1', () => bookshelf(1), { x: 5.3, y: 1.7 });
-    this.place('plant', plant, { x: 10.4, y: 1.3 });
-    this.place('cooler', waterCooler, { x: 11.6, y: 1.6 });
-    this.place('plant', plant, { x: 16.4, y: 1.3 });
-    const bench = { x: 20, y: 5.7 };
-    this.place('bench', testBench, bench);
-    this.place('plant', plant, { x: 21.4, y: 1.3 });
-    this.place('fridge', fridge, { x: 0.6, y: 7.3 });
-    this.place('coffee', coffeeMachine, { x: 4.3, y: 6.5 });
-    this.place('sofa', () => sofa(40), { x: 2.5, y: 9.7 });
-    this.place('plant', plant, { x: 4.5, y: 9.75 });
-    this.place('shelf3', () => bookshelf(3), { x: 21.3, y: 7.7 });
-    this.place('plant', plant, { x: 17.6, y: 7.5 });
-    this.place('reception', () => desk(44, 14, 0xa0704a), { x: 2.6, y: 12.3 });
-    this.place('plant', plant, { x: 0.6, y: 13.7 });
-    this.place('plant', plant, { x: 5.4, y: 13.7 });
-    this.place('shelf2', () => bookshelf(2), { x: 12.4, y: 11.6 });
-    this.place('plant', plant, { x: 7.6, y: 11.4 });
-    // A lounge in the hall: meeting table, chairs, plants.
-    this.place('plant', plant, { x: 6.5, y: 6.9 });
-    this.place('plant', plant, { x: 16.4, y: 9.7 });
-    for (const x of [9.6, 11, 12.4]) this.place('chair', chair, { x, y: 7.9 });
-    this.place('meeting', () => desk(52, 12, 0xc8a27a), { x: 11, y: 8.9 });
-    for (const at of [
-      { x: 21.45, y: 11.85 },
-      { x: 21.45, y: 13.75 },
-    ]) {
-      this.place('rack', serverRack, at);
-      this.racks.push(px(at));
+    for (const f of FURNITURE) {
+      const key =
+        f.kind === 'shelf' ? `shelf${String(f.variant ?? 1)}` : `${f.kind}:${String(f.w)}`;
+      this.place(key, () => furnitureBitmap(f), f.at);
+      if (f.kind === 'rack') this.racks.push(px(f.at));
+      if (f.kind === 'bench') this.ciLamp.position.set(f.at.x * TILE + 9, f.at.y * TILE - 12);
     }
     this.glows.addChild(this.leds, this.ciLamp);
-    this.ciLamp.position.set(bench.x * TILE + 9, bench.y * TILE - 12);
 
     // Your desk, where gate folders land; the chair is yours.
     const o = px(OWNER_DESK);
@@ -471,20 +448,16 @@ export class OfficeRenderer {
 
   // ---------- agents ----------
 
-  private agentTarget(a: OfficeAgent, view: AgentView, breakIndex: number): Point {
-    if (a.location === 'leaving') return DOOR;
-    if (a.location === 'break') return breakSpot(breakIndex);
-    return view.seat;
-  }
-
   private syncAgents(state: OfficeState): void {
     for (const [id, v] of this.agents) {
       if (!(id in state.agents)) {
-        for (const s of [v.root, v.desk, v.monitor, v.chair, v.glow]) s.destroy({ children: true });
+        for (const s of [v.root, v.desk, v.monitor, v.chair, v.mug, v.steam, v.glow])
+          s.destroy({ children: true });
         v.tag.destroy();
         v.bubble.destroy();
         v.icon.destroy();
         this.agents.delete(id);
+        this.crowd.remove(id);
       }
     }
     for (const a of Object.values(state.agents)) {
@@ -495,11 +468,12 @@ export class OfficeRenderer {
       const seat = a.temp ? deskOf(a.role, temps + 1) : deskOf(a.role);
       // Temp hires come in through the entrance, side by side rather than stacked.
       const start = a.temp ? { x: DOOR.x - 0.6 + (temps % 3) * 0.6, y: DOOR.y + 0.3 } : seat;
-      this.agents.set(a.id, this.makeAgent(a, seat, { ...start }));
+      this.agents.set(a.id, this.makeAgent(a, seat));
+      this.crowd.add(a.id, seat, start);
     }
   }
 
-  private makeAgent(a: OfficeAgent, seat: Point, pos: Point): AgentView {
+  private makeAgent(a: OfficeAgent, seat: Point): AgentView {
     const s = px(seat);
     const chairSprite = new Sprite(this.tex('chair', chair));
     chairSprite.anchor.set(0.5, 1);
@@ -511,32 +485,39 @@ export class OfficeRenderer {
     deskSprite.zIndex = s.y + FEET + 0.5;
     const monitor = new Sprite(this.tex('monitor', monitorBack));
     monitor.anchor.set(0.5, 1);
-    monitor.position.set(Math.round(s.x + 6), Math.round(s.y + 5));
+    monitor.position.set(Math.round(s.x + 7), Math.round(s.y + 7));
     monitor.zIndex = s.y + FEET + 0.6;
-    for (const sp of [chairSprite, deskSprite, monitor]) sp.eventMode = 'none';
+    const mugSprite = new Sprite(this.tex('mug', mug));
+    mugSprite.anchor.set(0.5, 1);
+    mugSprite.position.set(Math.round(s.x - 7), Math.round(s.y + 7));
+    mugSprite.zIndex = s.y + FEET + 0.7;
+    mugSprite.visible = false;
+    for (const sp of [chairSprite, deskSprite, monitor, mugSprite]) sp.eventMode = 'none';
+    const steam = new Graphics();
+    steam.position.set(mugSprite.x, mugSprite.y - 5);
 
     const root = new Container();
     root.label = a.temp ? `temp:${a.role}` : `core:${a.role}`;
-    const shadow = new Graphics().ellipse(0, 0, 6, 2).fill({ color: 0x000000, alpha: 0.25 });
-    const ring = new Graphics().ellipse(0, 0, 8, 3).stroke({ width: 1, color: 0xffffff });
+    const shadow = new Graphics().ellipse(0, 0, 7, 2).fill({ color: 0x000000, alpha: 0.25 });
+    const ring = new Graphics().ellipse(0, 0, 9, 3).stroke({ width: 1, color: 0xffffff });
     const body = new Sprite();
     body.anchor.set(0.5, 1);
     body.position.set(0, 1);
     root.addChild(shadow, ring, body);
     root.eventMode = 'static';
     root.cursor = 'pointer';
-    root.hitArea = new Rectangle(-8, -19, 16, 21);
+    root.hitArea = new Rectangle(-9, -24, 18, 26);
     root.on('pointertap', (e) => {
       e.stopPropagation();
       this.opts.onSelect?.({ kind: 'agent', id: a.id });
     });
     const glow = new Graphics();
-    this.actors.addChild(chairSprite, deskSprite, monitor, root);
+    this.actors.addChild(chairSprite, deskSprite, monitor, mugSprite, root);
     this.glows.addChild(glow);
     const tag = new Dynamic();
     const bub = new Dynamic();
     const ic = new Dynamic(0, 1);
-    this.ui.addChild(tag.sprite, bub.sprite, ic.sprite);
+    this.ui.addChild(steam, tag.sprite, bub.sprite, ic.sprite);
     return {
       root,
       body,
@@ -544,15 +525,14 @@ export class OfficeRenderer {
       desk: deskSprite,
       monitor,
       chair: chairSprite,
+      mug: mugSprite,
+      steam,
       glow,
       tag,
       bubble: bub,
       icon: ic,
       look: lookFor(a.id, ROLE_COLOR[a.role]),
       seat,
-      pos,
-      facing: 'front',
-      phase: Math.random() * 10,
     };
   }
 
@@ -596,17 +576,20 @@ export class OfficeRenderer {
     return { sprite, glow, pos: { ...pos }, color: f.color, paused: f.paused };
   }
 
-  private frame(a: OfficeAgent, v: AgentView, walking: boolean, atDesk: boolean): Texture {
+  private frame(id: string, v: AgentView, m: Moment): Texture {
     const motion = !this.opts.reducedMotion;
-    const t = this.time + v.phase;
-    let pose: Pose = 'stand';
-    if (walking) pose = motion && Math.floor(t / 0.16) % 2 === 0 ? 'walk1' : 'walk2';
-    else if (atDesk && a.status === 'working')
-      pose = motion && Math.floor(t / 0.18) % 2 === 0 ? 'type1' : 'type2';
-    const facing = walking ? v.facing : 'front';
-    const asleep = !walking && atDesk && a.status === 'idle';
-    return this.tex(`p:${a.id}:${pose}:${facing}:${String(asleep)}`, () =>
-      person(v.look, { pose, facing, eyesClosed: asleep }),
+    const frame = motion ? m.frame : 0;
+    const blink = motion && m.blink;
+    const key = `p:${id}:${m.pose}:${String(frame)}:${m.facing}:${String(m.seated)}:${String(m.carry)}:${String(blink)}`;
+    return this.tex(key, () =>
+      person(v.look, {
+        pose: m.pose,
+        frame,
+        facing: m.facing,
+        seated: m.seated,
+        carry: m.carry,
+        blink,
+      }),
     );
   }
 
@@ -635,79 +618,87 @@ export class OfficeRenderer {
     );
     this.clock.set(`clock:${minute}`, () => clockFace(date.getHours(), date.getMinutes()));
 
-    // Agents walk to their spots and animate by status.
-    const onBreak = Object.values(state.agents).filter((a) => a.location === 'break');
-    for (const a of Object.values(state.agents)) {
+    // People: the crowd decides where everyone is and what they're doing.
+    const cheer = state.celebrations.some((c) => now - c.at < CHEER_MS);
+    const inputs: AgentInput[] = Object.values(state.agents).map((a) => ({
+      id: a.id,
+      status: a.status,
+      location: a.location,
+      cheer,
+    }));
+    this.crowd.step(motion ? dt : 1000, inputs);
+    for (const [i, a] of Object.values(state.agents).entries()) {
       const v = this.agents.get(a.id);
-      if (!v) continue;
-      const target = this.agentTarget(a, v, onBreak.indexOf(a));
-      const dx = target.x - v.pos.x;
-      const dy = target.y - v.pos.y;
-      const dist = Math.hypot(dx, dy);
-      const walking = dist > 0.02;
-      if (walking) {
-        const k = Math.min(1, (WALK_SPEED * dt) / dist);
-        v.pos.x += dx * k;
-        v.pos.y += dy * k;
-        v.facing = dy < -Math.abs(dx) * 0.5 ? 'back' : 'front';
-      } else if (a.location === 'leaving') {
+      const m = this.crowd.look(a.id, inputs[i]);
+      if (!v || !m) continue;
+      if (m.gone) {
         this.opts.onAgentGone?.(a.id);
+        continue;
       }
-      const atDesk = !walking && a.location === 'desk';
-      const p = px(v.pos);
+      const p = px(m.pos);
       const feet = { x: Math.round(p.x), y: Math.round(p.y + FEET) };
       v.root.position.set(feet.x, feet.y);
-      v.root.zIndex = feet.y;
-      v.body.texture = this.frame(a, v, walking, atDesk);
+      v.root.zIndex = feet.y + m.zBias;
+      v.body.texture = this.frame(a.id, v, m);
+      v.body.y = 1 + (motion ? m.breath : 0);
       v.ring.visible = this.selected?.kind === 'agent' && this.selected.id === a.id;
+      const head = feet.y - (m.seated ? 22 : 24);
       const label = ROLE_LABEL[a.role].toUpperCase() + (a.temp ? ' (TEMP)' : '');
       v.tag.set(`${label}|${a.status}`, () =>
         nameTag(label, ROLE_COLOR[a.role], STATUS_DOT[a.status]),
       );
-      v.tag.sprite.position.set(feet.x, feet.y - 19);
+      v.tag.sprite.position.set(feet.x, head - 1);
 
-      // Speech bubble: the latest tool use, or what the agent is up to.
-      const said = walking ? null : visibleBubble(a, now);
+      // Speech bubble: small talk, the latest tool use, or what the agent is up to.
+      const said = m.walking ? null : (m.talk ?? (m.atDesk ? visibleBubble(a, now) : null));
       const text =
         said ??
-        (a.status === 'thinking' && atDesk ? '...' : a.status === 'stuck' ? 'Stuck!' : null);
+        (a.status === 'thinking' && m.atDesk ? '...' : a.status === 'stuck' ? 'Stuck!' : null);
       v.bubble.set(text, () => bubble(text ?? ''));
-      v.bubble.sprite.position.set(feet.x, feet.y - 29);
+      v.bubble.sprite.position.set(feet.x, head - 2 - v.tag.sprite.height);
 
       // Floating icon: needs you, stuck, or dozing.
       const iconKey =
-        a.status === 'waiting'
-          ? '?'
-          : a.status === 'stuck'
-            ? '!'
-            : atDesk && a.status === 'idle'
-              ? 'z'
-              : null;
+        a.status === 'waiting' ? '?' : a.status === 'stuck' ? '!' : m.pose === 'sleep' ? 'z' : null;
       v.icon.set(iconKey, () =>
         iconKey === 'z'
           ? textBitmap('Z', 0xdee2e6)
           : icon(iconKey ?? '?', iconKey === '!' ? 0xe03131 : 0x1c7ed6),
       );
-      const float = motion ? Math.sin((this.time + v.phase) * 2) * 1.5 : 0;
+      // The "z" drifts up and fades, then starts again.
+      const zt = ((this.time + v.look.hair) % 2.4) / 2.4;
+      v.icon.sprite.alpha = iconKey === 'z' && motion ? Math.min(1, (1 - zt) * 2.5) : 1;
       v.icon.sprite.position.set(
-        feet.x + 6,
-        Math.round(feet.y - 15 + (iconKey === 'z' ? float : 0)),
+        feet.x + 8,
+        Math.round(head + 8 - (iconKey === 'z' && motion ? zt * 6 : 0)),
       );
 
+      // A fresh coffee on the desk, steaming.
+      v.mug.visible = m.mug;
+      v.steam.clear();
+      if (m.mug && motion) {
+        for (let k = 0; k < 3; k++) {
+          const ph = (this.time / 1.8 + k / 3) % 1;
+          v.steam
+            .rect(Math.round(Math.sin((ph + k) * 6) * 0.8), -Math.round(ph * 6), 1, 1)
+            .fill({ color: 0xffffff, alpha: (1 - ph) * 0.6 });
+        }
+      }
+
       // Desk monitor glow: coloured by the tool in use while the agent works.
-      const lit = atDesk && (a.status === 'working' || a.status === 'thinking');
+      const lit = m.atDesk && (a.status === 'working' || a.status === 'thinking');
       v.glow.clear();
       if (lit) {
-        const pulse = motion ? 0.85 + Math.sin((this.time + v.phase) * 3) * 0.15 : 1;
+        const pulse = motion ? 0.85 + Math.sin(this.time * 3 + feet.x) * 0.15 : 1;
         v.glow
           .ellipse(v.monitor.x, v.monitor.y - 4, 12, 7)
           .fill({ color: toolGlow(a.tool), alpha: (0.3 + dark * 0.35) * pulse });
       }
     }
     if (this.followId) {
-      const v = this.agents.get(this.followId);
-      if (v) {
-        const p = px(v.pos);
+      const m = this.crowd.look(this.followId);
+      if (m) {
+        const p = px(m.pos);
         const k = this.world.scale.x;
         const tx = this.app.screen.width / 2 - p.x * k;
         const ty = this.app.screen.height / 2 - p.y * k;

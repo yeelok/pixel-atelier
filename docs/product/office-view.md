@@ -49,6 +49,12 @@ The floor plan follows the pipeline, so a job physically moves through the offic
   - walking to the QA lab → tests running
   - high-five or confetti → CI green / deployed
 
+- **Idle life (S4-Q41–Q43):** idle agents doze at their desk, then now and then get up and walk, around partitions and through doorways, to:
+  - the coffee machine (they bring a steaming mug back), the fridge, the water cooler;
+  - the sofa, the lounge chairs, a window or a bookshelf.
+
+  Two agents at the same spot chat in bubbles. When work arrives they hurry back to the desk. Each agent's habits come from its id, so every screen shows the same office. How pixtuoid does this is in [the research note](../research/2026-12-03-pixtuoid-office-behaviour.md).
+
 ## 3. Making the Pro-plan limits visible (NFR-009)
 
 With Pro, usually **one agent works at a time**, so the office shows that honestly instead of pretending everyone is busy:
@@ -59,6 +65,12 @@ With Pro, usually **one agent works at a time**, so the office shows that honest
 - **Queue as a line at reception**: folders stacked in the in-tray, in order.
 
 ## 4. Interaction
+
+- **The office is the home page (FR-023).** A bottom bar, like a game HUD:
+  - Left: live status (working, idle, waiting at gates, queue, usage or break countdown, spend).
+  - Middle: a ticker of the latest message; click it for the full log.
+  - Right: buttons with one-key shortcuts that open panels over the floor: **N** new run, **R** runs, **I** inbox, **A** deployed apps, **T** team, **G** message log, **?** help, **M** sound, **F** fit.
+  - Runs and gate reviews open in a drawer over the office (`/?run=…`), so the floor keeps moving behind them. The plain list dashboard is at `/dashboard`.
 
 - **Click an agent or desk** → side panel with:
   - the live log stream

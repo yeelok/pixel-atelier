@@ -2,8 +2,9 @@
 
 - Status: Proposed (made during the overnight build, 2026-12-03; needs owner review)
 - Date: 2026-12-03
-- Related: ADR-0003 (amends its office-view row), FR-021, FR-022, Q-007, [office view concept](../product/office-view.md)
+- Related: ADR-0003 (amends its office-view row), FR-021, FR-022, FR-023, Q-007, [office view concept](../product/office-view.md)
 - Revised: 2026-12-03, top-down look and original sprites after owner feedback (S3-Q39–Q40)
+- Revised: 2026-12-03, bigger animated people, idle wandering and the office as the home page (S4-Q41–Q45)
 
 ## Context
 ADR-0003 picked PixiJS v8 via `@pixi/react` for the office view. Building it showed that almost everything on screen is driven by a stream of events, not by React props. Agents walk between desks, bubbles fade out, the clock ticks and folders glide between rooms. These are per-frame animations, which React's reconciler doesn't help with. The office also has to be testable and replayable from recorded events (FR-022, time-lapse replay) without a browser.
@@ -24,6 +25,13 @@ ADR-0003 picked PixiJS v8 via `@pixi/react` for the office view. Building it sho
   - A 3×5 pixel font draws name tags, bubbles and the TV, so text stays crisp when scaled.
   - The art is unit-tested and needs no DOM. Generated art (Q-007) can replace any single sprite later.
 - The scene is built in art pixels (16 px tiles) and scaled up with nearest-neighbour sampling, at whole-number scales where the screen allows.
+- **People move by a pure behaviour model**, not by the renderer:
+  - `nav.ts` builds a 4-pixel walk grid from the same partition and furniture data the floor is drawn from, and finds A* routes through doorways.
+  - `behavior.ts` (`Crowd`) decides, per agent and seeded by its id, whether it types, dozes, wanders to a spot, chats, fetches coffee or hurries back. The state module still only says desk, break or door.
+  - Both are unit-tested without a browser. The renderer asks the crowd where each person is and which frame to draw.
+  - With reduced motion, idle agents stay at their desks.
+  - The approach follows a read of pixtuoid's source ([research note](../research/2026-12-03-pixtuoid-office-behaviour.md)), re-implemented in our own code.
+- **The office is the home page (FR-023).** Panels and the run drawer are React over the canvas, kept in the URL (`?panel=`, `?run=`). The run drawer reuses the run page component.
 - Decorative layers (floor, night tint, LEDs, desks) set `eventMode = 'none'`. The stage is interactive for panning, and Pixi passes that mode down, so an overlay would otherwise swallow clicks on agents and folders.
 
 ## Consequences

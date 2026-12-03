@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 /**
- * One greenfield run from idea to deployed app, driven only through the dashboard, with a
- * round of requested changes at the spec gate. Then the office view of the same factory.
+ * One greenfield run from idea to deployed app, driven only through the office home page
+ * (bottom bar, panels and the run drawer), with a round of requested changes at the spec gate.
+ * Then the rest of the office and the list view of the same factory.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -26,13 +27,16 @@ async function approve(page: Page, heading: string, button: string): Promise<voi
 
 test('a run goes from idea to deployed app through all three gates', async ({ page, request }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'New run' }).click();
   await page.getByLabel('Title').fill(TITLE);
   await page.getByLabel('Idea').fill('A page that lists recipes.');
   await page.getByRole('button', { name: 'Start run' }).click();
 
-  await page.waitForURL(/\/runs\/[0-9A-Z]{26}$/);
-  runId = page.url().split('/').pop() ?? '';
-  await expect(page.getByRole('heading', { name: TITLE })).toBeVisible();
+  // The run opens in a drawer over the office.
+  await page.waitForURL(/[?&]run=[0-9A-Z]{26}$/);
+  runId = new URL(page.url()).searchParams.get('run') ?? '';
+  const drawer = page.getByTestId('run-drawer');
+  await expect(drawer.getByRole('heading', { name: TITLE })).toBeVisible();
 
   // Spec gate: leave an inline comment and send it back.
   const panel = page.getByTestId('gate-panel');
@@ -68,28 +72,45 @@ test('a run goes from idea to deployed app through all three gates', async ({ pa
 
   await expect(page.getByTestId('run-stage')).toHaveText('Done', { timeout: 90_000 });
 
-  // The dashboard lists the deployed app, and it serves the page.
-  await page.goto('/');
-  const app = page.getByRole('link', { name: /^http:\/\/127\.0\.0\.1:422\d\d/ });
+  // Close the drawer; the Apps panel lists the deployed app, and it serves the page.
+  await drawer.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await page.getByRole('button', { name: /^Apps/ }).click();
+  const app = page
+    .getByTestId('panel-apps')
+    .getByRole('link', { name: /^http:\/\/127\.0\.0\.1:422\d\d/ });
   await expect(app).toBeVisible();
   const appUrl = await app.getAttribute('href');
   expect(await (await request.get(appUrl ?? '')).text()).toContain('Hello from PixelAtelier');
-  await expect(page.getByTestId('run-row').filter({ hasText: TITLE })).toContainText('Done');
+  // R toggles the runs panel.
+  await page.keyboard.press('r');
+  await expect(
+    page.getByTestId('panel-runs').getByTestId('run-row').filter({ hasText: TITLE }),
+  ).toContainText('Done');
 });
 
 test('the office shows the team, a list view, and replays the finished run', async ({ page }) => {
   expect(runId).not.toBe('');
+  // The old office address now lands on the home page.
   await page.goto('/office');
+  await page.waitForURL((u) => u.pathname === '/');
   await expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('Nobody is working.')).toBeAttached();
+  await expect(page.getByTestId('office-bar')).toContainText('IDLE');
 
-  await page.getByRole('button', { name: 'List view' }).click();
-  const board = page.getByTestId('office-board');
-  await expect(board).toBeVisible();
+  await page.getByRole('button', { name: 'Team' }).click();
+  const team = page.getByTestId('panel-team');
   for (const role of ['PM', 'Architect', 'Engineer', 'QA', 'Reviewer', 'DevOps']) {
-    await expect(board.getByText(role, { exact: true })).toBeVisible();
+    await expect(team.getByText(role, { exact: true })).toBeVisible();
   }
-  await page.getByRole('button', { name: 'Office view' }).click();
+  await page.keyboard.press('Escape');
+  await expect(team).toBeHidden();
+
+  await page.getByRole('link', { name: 'List view' }).click();
+  await page.waitForURL('**/dashboard');
+  await expect(page.getByTestId('pipeline-board')).toBeVisible();
+  await expect(page.getByTestId('run-row').filter({ hasText: TITLE })).toContainText('Done');
+  await page.getByRole('link', { name: 'Office', exact: true }).click();
   await expect(page.locator('canvas')).toBeVisible();
 
   await page.getByLabel('Replay a finished run').selectOption({ label: TITLE });
@@ -100,7 +121,7 @@ test('the office shows the team, a list view, and replays the finished run', asy
 
 test('the dashboard fits a phone screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  for (const path of ['/', `/runs/${runId}`, '/office']) {
+  for (const path of ['/', '/?panel=runs', `/?run=${runId}`, `/runs/${runId}`, '/dashboard']) {
     await page.goto(path);
     await expect(page.getByRole('main')).toBeVisible();
     const overflow = await page.evaluate(

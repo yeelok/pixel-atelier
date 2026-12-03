@@ -10,6 +10,8 @@ The top-down pixel-art office view (FR-021), driven only by API snapshots and th
     - characters, furniture and folders as text pixel grids;
     - procedural floors and the window wall;
     - a 3×5 pixel font for name tags, bubbles and the TV.
+  - `nav.ts` turns the floor plan into a 4-pixel walk grid and finds A* routes through doorways.
+  - `behavior.ts` (`Crowd`) decides what each person is doing: typing, dozing, wandering to a spot, chatting, fetching coffee, hurrying back. Seeded by agent id.
   - `replaySchedule` / `playReplay` play a finished run back as a time-lapse.
 - `@pixel-atelier/office/renderer` is the PixiJS 8 `OfficeRenderer`:
   - `create(el, { onSelect, onAgentGone, reducedMotion })`.

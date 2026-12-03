@@ -290,6 +290,7 @@ flowchart TB
 | FR-020 | Done transition requires verified acceptance criteria |
 | FR-021 | `packages/office` + web |
 | FR-022 | Event bus, `packages/events`, SSE |
+| FR-023 | Web home page: office canvas, bottom bar, panels, run drawer |
 | NFR-001, NFR-008 | No tenancy, no login, home network only |
 | NFR-002, NFR-005, NFR-009 | ModelRuntime (ADR-0002), Scheduler concurrency |
 | NFR-003, NFR-004 | GitProvider (GitHub default), compose stack in Proxmox VM |

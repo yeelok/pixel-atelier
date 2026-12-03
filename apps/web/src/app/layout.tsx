@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen antialiased">
         <FactoryProvider>
           <Header />
-          <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+          <main>{children}</main>
         </FactoryProvider>
       </body>
     </html>
