@@ -539,7 +539,8 @@ const sitAt = (
 ): SpotSpec => ({
   ...seat(id, x, y, group, [20, 45]),
   facing,
-  zBias: 4,
+  // Seats sit up to 0.3 tiles (5px) behind the base of a sofa, armchair or beanbag.
+  zBias: 8,
 });
 
 /** A sofa with two seats on it, facing the room. Only its base blocks the floor. */

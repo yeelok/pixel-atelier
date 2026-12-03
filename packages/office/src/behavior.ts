@@ -57,7 +57,7 @@ export type Moment = {
 };
 
 /** Speeds in tiles per second. */
-const SPEED = { stroll: 1.6, commute: 2.3, hurry: 4 };
+const SPEED = { stroll: 1.6, commute: 2.3, hurry: 2.6 };
 /** Pixels walked per animation frame (a stride is four frames). */
 const STRIDE_PX = 6;
 const ARRIVE = 0.02;
@@ -301,12 +301,12 @@ export class Crowd {
     }
     const busy = a.status !== 'idle' && a.status !== 'on_break';
     if (busy) {
-      // Work arrived: back to the desk, quickly if out and about.
+      // Work arrived: back to the desk at a brisk walk (not a run), if out and about.
       if (m.plan.kind !== 'desk' && m.plan.kind !== 'home') {
         this.release(m.id);
         m.plan = { kind: 'home', carry: m.carry };
         this.go(m, m.seat, SPEED.hurry);
-      } else if (m.plan.kind === 'home' && m.speed < SPEED.hurry) {
+      } else if (m.plan.kind === 'home' && m.speed < SPEED.hurry * m.pace) {
         m.speed = SPEED.hurry * m.pace;
       }
       return;

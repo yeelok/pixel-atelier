@@ -271,6 +271,14 @@ export function OfficeView() {
             onReplay={(id) => void startReplay(id)}
             onStopReplay={stopReplay}
           />
+          {factory.error && Object.keys(office.agents).length === 0 && (
+            <p
+              role="status"
+              className="absolute top-12 left-1/2 z-10 -translate-x-1/2 rounded bg-[#2b2a35]/95 px-3 py-1.5 font-mono text-xs text-[#ffd43b] shadow-lg"
+            >
+              The orchestrator isn&apos;t reachable, so the team is out. Retrying…
+            </p>
+          )}
           {selected && (
             <SidePanel
               selection={selected}

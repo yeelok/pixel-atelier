@@ -92,4 +92,25 @@ describe('nav', () => {
       expect(findPath(grid, toPos(s.feet), plan.door), `${plan.id}: ${s.id}`).not.toBeNull();
     }
   });
+
+  it.each(samplePlans())('draws people in front of the seat they sit on ($id plan)', (plan) => {
+    // The renderer sorts furniture by its base (pixels) and people by their feet plus `zBias`.
+    const seats = plan.furniture.filter((f) => ['sofa', 'armchair', 'beanbag'].includes(f.kind));
+    let checked = 0;
+    for (const s of plan.spots.filter((sp) => sp.pose === 'sit')) {
+      const under = seats.filter(
+        (f) =>
+          Math.abs(f.at.x - s.feet.x) < f.w / TILE / 2 &&
+          f.at.y - s.feet.y >= 0 &&
+          f.at.y - s.feet.y <= 0.5,
+      );
+      for (const f of under) {
+        checked++;
+        expect(Math.round(s.feet.y * TILE) + (s.zBias ?? 0), `${plan.id}: ${s.id}`).toBeGreaterThan(
+          f.at.y * TILE,
+        );
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
 });

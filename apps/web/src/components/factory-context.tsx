@@ -42,6 +42,8 @@ export type FactoryState = {
 const Ctx = createContext<FactoryState | null>(null);
 
 const MAX_RECENT = 300;
+/** How often to retry loading while the orchestrator is unreachable. */
+const RETRY_MS = 5000;
 
 /** Events that change what the dashboard lists, so it reloads (debounced). */
 const RELOAD_ON = new Set<FactoryEvent['type']>([
@@ -105,6 +107,21 @@ export function FactoryProvider({ children }: { children: React.ReactNode }) {
     [refresh],
   );
   const stream = useEventStream(onEvent);
+
+  // Reload when the live stream (re)connects: the orchestrator may have been down when the page
+  // loaded, and nothing else would fetch the team once it is back.
+  useEffect(() => {
+    if (stream === 'open') void refresh();
+  }, [stream, refresh]);
+
+  // While the orchestrator is unreachable, keep trying.
+  useEffect(() => {
+    if (!error) return;
+    const id = setInterval(() => void refresh(), RETRY_MS);
+    return () => {
+      clearInterval(id);
+    };
+  }, [error, refresh]);
 
   const subscribe = useCallback((fn: Listener) => {
     listeners.current.add(fn);

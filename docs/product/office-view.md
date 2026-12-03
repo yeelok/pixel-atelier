@@ -51,6 +51,8 @@ What fits depends on the window. At 2000 × 1006 the hall gets a game corner and
 
 **A steady layout (S4-Q52).** The layout at 2000 × 1006 is the base. A smaller window shows only the base objects that still fit; a bigger one shows the base plus more. So shrinking the window only ever takes things away and growing it only ever adds them: nothing pops in while you shrink or vanishes while you grow. Rooms never get smaller as the window grows, things keep to their wall (or the middle of the room, or their share of the hall), and staff desks keep who sits at them. A smaller window can look emptier than before, since each object must fit at that size and every bigger one. A window change that crosses a zoom step (people drawn bigger or smaller) can still change the floor size the other way.
 
+If the orchestrator can't be reached, the floor says so, and the named team is missing until it is back; the page keeps retrying and the team walks in by itself once it reconnects (S4-Q53).
+
 Background staff are scenery, not agents. They have no name tag, can't be selected, and never count in the status bar. They work and take breaks on their own seeded rhythm, wandering to the same coffee, sofas and windows as the agents.
 
 **Jobs as objects:** each job is a coloured **folder/ticket card**, one colour per project. When a stage hands off, an agent walks the folder to the next zone. Approval gates appear as a folder landing on *your* desk with a glow and a badge (FR-019).
@@ -80,7 +82,7 @@ Background staff are scenery, not agents. They have no name tag, can't be select
   - the coffee machine (they bring a steaming mug back), the fridge, the water cooler;
   - the sofa, the lounge chairs, a window or a bookshelf.
 
-  Two agents at the same spot chat in bubbles. When work arrives they hurry back to the desk. Each agent's habits come from its id, so every screen shows the same office. How pixtuoid does this is in [the research note](../research/2026-12-03-pixtuoid-office-behaviour.md).
+  Two agents at the same spot chat in bubbles. When work arrives they walk back to the desk briskly, a little faster than they went out, never at a run (S4-Q53). People on a sofa, armchair or beanbag are drawn in front of it. Each agent's habits come from its id, so every screen shows the same office. How pixtuoid does this is in [the research note](../research/2026-12-03-pixtuoid-office-behaviour.md).
 
 ## 3. Making the Pro-plan limits visible (NFR-009)
 
