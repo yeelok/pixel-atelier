@@ -66,7 +66,7 @@ With Pro, usually **one agent works at a time**, so the office shows that honest
 
 ## 4. Interaction
 
-- **The office is the home page (FR-023).** A bottom bar, like a game HUD:
+- **The office is the home page (FR-023)**, full screen with no header bar. A bottom bar, like a game HUD:
   - Left: live status (working, idle, waiting at gates, queue, usage or break countdown, spend).
   - Middle: a ticker of the latest message; click it for the full log.
   - Right: buttons with one-key shortcuts that open panels over the floor: **N** new run, **R** runs, **I** inbox, **A** deployed apps, **T** team, **G** message log, **?** help, **M** sound, **F** fit.

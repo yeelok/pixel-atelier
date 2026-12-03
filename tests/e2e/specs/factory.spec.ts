@@ -97,6 +97,8 @@ test('the office shows the team, a list view, and replays the finished run', asy
   await expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('Nobody is working.')).toBeAttached();
   await expect(page.getByTestId('office-bar')).toContainText('IDLE');
+  // Full screen: no header bar on the office.
+  await expect(page.getByRole('banner')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Team' }).click();
   const team = page.getByTestId('panel-team');

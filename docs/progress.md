@@ -51,7 +51,7 @@ Each links to an ADR or doc where it matters. Review these first.
 ## Log
 
 - 2026-12-03: Office as the home page, with bigger, livelier people (S4-Q41–Q45).
-  - `/` is the office. A bottom bar shows status and the latest message, and opens every dashboard feature as a panel (N, R, I, A, T, G, ?, M, F keys). Runs open in a drawer. The list view is `/dashboard`.
+  - `/` is the office, full screen with no header (S4-Q46). A bottom bar shows status and the latest message, and opens every dashboard feature as a panel (N, R, I, A, T, G, ?, M, F keys). Runs open in a drawer. The list view is `/dashboard`.
   - People are 20×24 chibis: they walk, type, blink, breathe, doze, think, raise a hand, cheer and drink coffee.
   - Idle agents wander to spots across the office by A* routes, chat when they meet, and hurry back when work arrives. This is pure, seeded and unit-tested (`nav.ts`, `behavior.ts`).
   - The e2e suite now drives a whole run from the office home page.

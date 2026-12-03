@@ -247,7 +247,7 @@ export function OfficeView() {
 
   return (
     <OpenRunProvider value={openRun}>
-      <div className="flex h-[calc(100dvh-3.5rem)] flex-col bg-[#1d1c24]">
+      <div className="flex h-dvh flex-col bg-[#1d1c24]">
         <div className="relative min-h-0 flex-1">
           <OfficeCanvas
             office={office}
@@ -837,7 +837,7 @@ function HelpPanel() {
 /** A run, opened over the office so the floor keeps going behind it. */
 function RunDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   return (
-    <div className="fixed inset-x-0 top-14 bottom-0 z-30 flex justify-end">
+    <div className="fixed inset-0 z-30 flex justify-end">
       <button
         type="button"
         aria-label="Close run"

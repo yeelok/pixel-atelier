@@ -19,14 +19,12 @@ export function Header() {
   const path = usePathname();
   const unread = notifications.filter((n) => !n.read).length;
 
+  // The office home page is full screen: its bottom bar has the status, inbox and list view.
+  if (path === '/') return null;
+
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-panel/90 backdrop-blur">
-      <div
-        className={cn(
-          'mx-auto flex h-14 items-center gap-2 px-4 sm:gap-4',
-          path !== '/' && 'max-w-7xl',
-        )}
-      >
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:gap-4">
         <Link href="/" className="font-mono text-sm font-bold tracking-tight whitespace-nowrap">
           ▚ PixelAtelier
         </Link>
@@ -46,8 +44,7 @@ export function Header() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2 text-xs text-fg-muted sm:gap-4">
-          {/* The office's bottom bar shows these on the home page. */}
-          {usage && path !== '/' && (
+          {usage && (
             <span title="Runtime and spend so far" className="hidden sm:inline">
               {usage.runtime} · {usage.activeRuns}/{usage.concurrency} active · {usage.queueLength}{' '}
               queued · {formatCost(usage.totalCostUsd)}
