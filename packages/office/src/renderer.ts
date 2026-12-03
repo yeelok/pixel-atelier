@@ -43,6 +43,7 @@ import {
   icon,
   hash,
   lookFor,
+  mix as mixColor,
   monitorBack,
   mug,
   nameTag,
@@ -51,14 +52,19 @@ import {
   textBitmap,
   TV_SCREEN,
   tvFrame,
-  wallBitmap,
+  cityBitmap,
+  cloudBitmap,
+  panes,
+  skyBitmap,
+  wallFrameBitmap,
+  WINDOW,
   whiteboard,
   type Bitmap,
   type Look,
 } from './sprites.js';
+import { hash01, skyAt, type SkyOverride, type SkyState } from './sky.js';
 import {
   countdown,
-  daylight,
   toolGlow,
   visibleBubble,
   type OfficeAgent,
@@ -80,7 +86,14 @@ export type RendererOptions = {
   /** A leaving temp hire reached the door. */
   onAgentGone?: (id: string) => void;
   reducedMotion?: boolean;
+  /** Fix the weather or the hour, e.g. for a demo (see `overrideFrom`). */
+  sky?: SkyOverride;
 };
+
+/** Cloud sprites made per plan; how many show depends on the cloud cover. */
+const MAX_CLOUDS = 16;
+/** How far the sunbeams reach onto the floor (pixels). */
+const BEAM_DEPTH = 44;
 
 /** How recently a deploy must have landed for the team to cheer (ms). */
 const CHEER_MS = 3500;
@@ -229,7 +242,19 @@ export class OfficeRenderer {
   private readonly benched = new Set<string>();
   private readonly folders = new Map<string, FolderView>();
   private readonly textures = new Map<string, Texture>();
+  /** The view through the window wall: sky, clouds, city and weather, with the frame on top. */
+  private readonly view = new Container();
+  private readonly skyLayer = new Dynamic(0, 0);
+  private readonly clouds = new Container();
+  private readonly cloudMask = new Graphics();
+  private readonly city = new Dynamic(0, 0);
+  private readonly weather = new Graphics();
   private readonly wall = new Dynamic(0, 0);
+  /** Sunbeams on the floor under the windows, lamp light at night, and lightning. */
+  private beams = new Graphics();
+  private readonly lamps = new Graphics();
+  private readonly flash = new Graphics();
+  private lightKey = '';
   private readonly clock = new Dynamic(0, 0);
   private readonly tvText = new Dynamic(0.5, 0.5);
   private readonly fame = new Dynamic(0, 0);
@@ -452,7 +477,7 @@ export class OfficeRenderer {
     this.benched.clear();
     for (const id of [...this.folders.keys()]) this.dropFolder(id);
     const keep = new Set<Container>([
-      this.wall.sprite,
+      this.view,
       this.clock.sprite,
       this.tvText.sprite,
       this.fame.sprite,
@@ -479,8 +504,7 @@ export class OfficeRenderer {
     const wallHung = hangings(plan);
     const floor = new Sprite(this.tex(`floor:${plan.id}`, () => floorBitmap(plan)));
     this.backdrop.addChild(floor);
-    this.wall.sprite.position.set(0, worldOf(plan).top);
-    this.backdrop.addChild(this.wall.sprite);
+    this.drawWindows(plan);
     // Rugs in your office and the hall lounge.
     for (const [key, w, h, color, at] of [
       ['rug', 72, 40, 0x9c3d3d, { x: plan.ownerDesk.x * TILE, y: plan.ownerDesk.y * TILE + 4 }],
@@ -507,6 +531,183 @@ export class OfficeRenderer {
     this.backdrop.addChild(this.clock.sprite, this.tvText.sprite, this.fame.sprite);
   }
 
+  /** The window wall: the view's layers, its frame, and the cloud sprites for this plan. */
+  private drawWindows(plan: Plan): void {
+    const w = plan.floor.w * TILE;
+    this.view.position.set(0, worldOf(plan).top);
+    this.view.eventMode = 'none';
+    if (this.view.children.length === 0) {
+      this.view.addChild(
+        this.skyLayer.sprite,
+        this.clouds,
+        this.cloudMask,
+        this.city.sprite,
+        this.weather,
+        this.wall.sprite,
+      );
+      this.clouds.mask = this.cloudMask;
+    }
+    this.cloudMask
+      .clear()
+      .rect(0, WINDOW.top, w, WINDOW.bottom - WINDOW.top)
+      .fill(0xffffff);
+    for (const c of this.clouds.removeChildren()) c.destroy();
+    for (let i = 0; i < MAX_CLOUDS; i++) {
+      const variant = i % 6;
+      const c = new Sprite(this.tex(`cloud:${String(variant)}`, () => cloudBitmap(variant)));
+      c.anchor.set(0, 1);
+      c.visible = false;
+      this.clouds.addChild(c);
+    }
+    const h = hangings(plan);
+    const solid = [h.whiteboard, h.clock, h.blueprint, h.tv, h.fame].flatMap((x) =>
+      x ? [x.solid] : [],
+    );
+    this.wall.set(`frame:${plan.id}`, () => wallFrameBitmap(plan, solid));
+    this.backdrop.addChild(this.view);
+  }
+
+  /**
+   * Weather and light for this frame: the sky (redrawn when it changes), drifting clouds, rain
+   * or snow on the glass, fog, lightning, sunbeams on the floor and lamp light at night.
+   */
+  private drawSky(sky: SkyState, now: number, minute: string): void {
+    const plan = this.plan;
+    const w = plan.floor.w * TILE;
+    const motion = !this.opts.reducedMotion;
+    const t = motion ? now / 1000 : 0;
+    const look = sky.look;
+    const q = (v: number, n = 20) => String(Math.round(v * n));
+    // Stars twinkle every couple of seconds at night.
+    const beat = motion && sky.nightfall > 0.1 ? Math.floor(now / 2500) : 0;
+    this.skyLayer.set(
+      `sky:${plan.id}:${minute}:${sky.weather}:${q(look.cover)}:${q(look.heavy)}:${q(look.fog)}:${String(beat)}`,
+      () => skyBitmap(w, sky, beat),
+    );
+    this.city.set(`city:${plan.id}:${q(sky.nightfall)}:${q(look.fog, 10)}:${q(look.dim, 10)}`, () =>
+      cityBitmap(w, sky),
+    );
+
+    // Clouds drift right, faster in a storm; more of them as the sky clouds over.
+    const shown = Math.round(2 + look.cover * (MAX_CLOUDS - 2));
+    const span = w + 120;
+    const band = WINDOW.bottom - WINDOW.top;
+    let tint = mixColor(0xffffff, 0x5c6370, look.heavy);
+    tint = mixColor(tint, 0x3a3f55, sky.nightfall * 0.85);
+    if (sky.sun.up && sky.sun.altitude < 0.35) {
+      tint = mixColor(tint, 0xffb08a, ((0.35 - sky.sun.altitude) / 0.35) * 0.55 * (1 - look.heavy));
+    }
+    for (const [i, c] of this.clouds.children.entries()) {
+      if (!(c instanceof Sprite)) continue;
+      c.visible = i < shown;
+      if (!c.visible) continue;
+      const speed = (1.2 + hash01(i, 1) * 2.4) * (1 + look.storm * 2 + look.rain * 0.5);
+      c.x = Math.round(((hash01(i, 2) * span + t * speed) % span) - 60);
+      c.y = Math.round(WINDOW.top + 8 + hash01(i, 3) * band * 0.6);
+      c.tint = tint;
+      c.alpha = (i % 2 ? 0.75 : 0.95) * Math.min(1, 0.6 + look.cover);
+    }
+
+    // On the glass: rain streaks, snowflakes, a fog haze and lightning.
+    const g = this.weather.clear();
+    const day = 1 - sky.nightfall;
+    if (look.rain > 0.02) {
+      const n = Math.round((look.rain * w) / 8);
+      const slant = 0.2 + look.storm * 0.4;
+      const color = mixColor(0xa4b8da, 0xe8f0ff, day);
+      for (let i = 0; i < n; i++) {
+        const len = 4 + Math.round(hash01(i, 5) * 3 + look.storm * 3);
+        const speed = (70 + hash01(i, 4) * 50) * (1 + look.storm * 0.5);
+        const y0 = ((hash01(i, 7) * (band + len) + t * speed) % (band + len)) - len;
+        const x0 = hash01(i, 6) * w;
+        for (let k = 0; k < len; k++) {
+          const y = Math.floor(WINDOW.top + y0 + k);
+          if (y < WINDOW.top || y >= WINDOW.bottom) continue;
+          const x = Math.floor((x0 + (y0 + k) * slant + w) % w);
+          g.rect(x, y, 1, 1);
+        }
+      }
+      g.fill({ color, alpha: 0.45 + look.rain * 0.3 });
+    }
+    if (look.snow > 0.02) {
+      const n = Math.round((look.snow * w) / 7);
+      for (let i = 0; i < n; i++) {
+        const speed = 5 + hash01(i, 4) * 6;
+        const y = Math.floor(WINDOW.top + ((hash01(i, 7) * band + t * speed) % band));
+        const x = Math.floor(hash01(i, 6) * w + Math.sin(t * 1.3 + i) * 2);
+        const size = i % 4 === 0 ? 2 : 1;
+        g.rect(x, y, size, size);
+      }
+      g.fill({ color: 0xffffff, alpha: 0.9 });
+    }
+    if (look.fog > 0.02) {
+      g.rect(0, WINDOW.top, w, band).fill({
+        color: mixColor(0x3b4050, 0xc9ced6, day),
+        alpha: look.fog * 0.75,
+      });
+    }
+    const flash = motion ? sky.flash : 0;
+    if (flash > 0) g.rect(0, WINDOW.top, w, band).fill({ color: 0xffffff, alpha: flash * 0.8 });
+    this.flash.clear();
+    if (flash > 0) {
+      this.flash.rect(0, 0, w, plan.floor.h * TILE).fill({ color: 0xdbe4ff, alpha: flash * 0.22 });
+    }
+
+    // Sunbeams and lamp light change slowly: redraw them only when they change.
+    const key = `${plan.id}:${minute}:${q(sky.room.beam)}:${q(sky.room.dark)}`;
+    if (key === this.lightKey) return;
+    this.lightKey = key;
+    this.beams.clear();
+    if (sky.room.beam > 0.02) {
+      const h = hangings(plan);
+      const solid = [h.whiteboard, h.clock, h.blueprint, h.tv, h.fame].flatMap((x) =>
+        x ? [x.solid] : [],
+      );
+      // The sun is on the left in the morning, so the light leans right, and the other way round.
+      const lean = (0.5 - sky.sun.across) * BEAM_DEPTH * 1.2;
+      const color = mixColor(0xfff0c2, 0xffc27a, 1 - sky.sun.altitude);
+      const slices = 4;
+      for (const [x0, x1] of panes(plan, solid)) {
+        for (let k = 0; k < slices; k++) {
+          const a = k / slices;
+          const b = (k + 1) / slices;
+          const y0 = a * BEAM_DEPTH;
+          const y1 = b * BEAM_DEPTH;
+          this.beams
+            .poly([
+              x0 + lean * a - 4 * a,
+              y0,
+              x1 + lean * a + 4 * a,
+              y0,
+              x1 + lean * b + 4 * b,
+              y1,
+              x0 + lean * b - 4 * b,
+              y1,
+            ])
+            .fill({ color, alpha: sky.room.beam * 0.3 * (1 - a) });
+        }
+      }
+    }
+    this.lamps.clear();
+    const dark = sky.room.dark;
+    if (dark > 0.3) {
+      for (const f of plan.furniture) {
+        if (f.kind !== 'lamp') continue;
+        const p = px(f.at);
+        for (const [rx, ry] of [
+          [24, 11],
+          [16, 7],
+          [9, 4],
+        ] as const) {
+          this.lamps
+            .ellipse(p.x, p.y, rx, ry)
+            .fill({ color: 0xffc078, alpha: (dark - 0.3) * 0.12 });
+        }
+        this.lamps.circle(p.x, p.y - 19, 5).fill({ color: 0xffd8a8, alpha: (dark - 0.3) * 0.35 });
+      }
+    }
+  }
+
   private drawFurniture(): void {
     for (const f of this.plan.furniture) {
       const key =
@@ -524,7 +725,12 @@ export class OfficeRenderer {
       if (f.kind === 'tv') this.addScreen(tv);
       if (f.kind === 'bench') this.ciLamp.position.set(f.at.x * TILE + 9, f.at.y * TILE - 12);
     }
-    this.glows.addChild(this.leds, this.ciLamp);
+    this.glows.addChild(this.leds, this.ciLamp, this.lamps, this.flash);
+    // Sunbeams fall on the floor and rugs, under the furniture and people.
+    this.beams = new Graphics();
+    this.beams.eventMode = 'none';
+    this.backdrop.addChild(this.beams);
+    this.lightKey = '';
 
     // Your desk, where gate folders land; the chair is yours.
     const od = this.plan.ownerDesk;
@@ -789,19 +995,13 @@ export class OfficeRenderer {
     const now = Date.now();
     const date = new Date(now);
     const motion = !this.opts.reducedMotion;
-    const light = daylight(date);
-    const dark = 1 - light;
+    const sky = skyAt(date, this.opts.sky);
+    const dark = sky.room.dark;
 
-    // Window wall and clock follow real time (redrawn once a minute).
+    // The view, weather and light follow real time; the clock is redrawn once a minute.
     const minute = `${String(date.getHours())}:${String(date.getMinutes())}`;
     const plan = this.plan;
-    this.wall.set(`wall:${plan.id}:${minute}`, () => {
-      const h = hangings(plan);
-      const solid = [h.whiteboard, h.clock, h.blueprint, h.tv, h.fame].flatMap((x) =>
-        x ? [x.solid] : [],
-      );
-      return wallBitmap(plan, light, solid);
-    });
+    this.drawSky(sky, now, minute);
     this.clock.set(`clock:${minute}`, () => clockFace(date.getHours(), date.getMinutes()));
 
     // People: the crowd decides where everyone is and what they're doing.
@@ -947,7 +1147,10 @@ export class OfficeRenderer {
     this.night
       .clear()
       .rect(0, 0, plan.floor.w * TILE, plan.floor.h * TILE)
-      .fill({ color: 0x0b1030, alpha: dark * 0.32 });
+      .fill({
+        color: mixColor(0x0b1030, 0x2b3445, sky.look.heavy * sky.look.cover),
+        alpha: dark * 0.32,
+      });
   }
 
   /** Place one person and their tag, bubble, icon, coffee and monitor glow for this frame. */

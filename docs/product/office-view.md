@@ -115,6 +115,7 @@ With Pro, usually **one agent works at a time**, so the office shows that honest
 ## 5. Ambient polish (nice-to-have)
 
 - Day/night lighting that follows real time; the office is dim at night while agents keep working.
+- **Weather and light (S4-Q55, built).** The window wall shows the sun and moon (real phase) crossing the sky, stars at night, drifting clouds and the city in front. The weather is clear, cloudy, rain, storm (with lightning that also flashes the room), snow (December to February only) or fog: picked from the time so every screen agrees, changing every 15 minutes with a 90 s blend, clear most often. Rain and snow show as marks on the glass. Sunbeams fall through each pane onto the floor, leaning with the sun and warmer when it is low; heavy weather dims the office; floor lamps glow at night. Add `?weather=storm&hour=21` (any of the six kinds, any hour 0–24) to the address to force a sky. Reduced motion keeps the clouds, rain and snow still and skips lightning. How pixtuoid does it: [research note](../research/2026-12-04-pixtuoid-sky-and-weather.md).
 - Idle animations: watering plants, getting coffee, chatting at the whiteboard.
 - Optional ambient sound: keyboard clicks, a soft chime when a gate is ready.
 - A wall "Wall of fame" listing shipped apps with their preview links.

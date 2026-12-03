@@ -59,23 +59,28 @@ describe('nav', () => {
     expect(walkable(nav, toPos({ x: 8, y: 7 }))).toBe(true);
   });
 
-  it.each(plans)('routes every desk to every spot and the door ($id plan)', (plan: Plan) => {
-    const grid = buildNav(plan);
-    const goals = [
-      ...plan.spots.map((s) => toPos(s.feet)),
-      breakSpot(plan, 0),
-      breakSpot(plan, 4),
-      plan.door,
-    ];
-    for (const seat of [...allSeats(plan), ...plan.staffDesks.map((d) => d.seat)])
-      for (const goal of goals) {
-        const route = findPath(grid, seat, goal);
-        const what = `${plan.id}: ${JSON.stringify(seat)} → ${JSON.stringify(goal)}`;
-        expect(route, what).not.toBeNull();
-        expect(route?.at(-1)).toEqual(goal);
-        expect(walksClear(seat, route ?? [], grid), what).toBe(true);
-      }
-  });
+  it.each(plans)(
+    'routes every desk to every spot and the door ($id plan)',
+    (plan: Plan) => {
+      const grid = buildNav(plan);
+      const goals = [
+        ...plan.spots.map((s) => toPos(s.feet)),
+        breakSpot(plan, 0),
+        breakSpot(plan, 4),
+        plan.door,
+      ];
+      for (const seat of [...allSeats(plan), ...plan.staffDesks.map((d) => d.seat)])
+        for (const goal of goals) {
+          const route = findPath(grid, seat, goal);
+          const what = `${plan.id}: ${JSON.stringify(seat)} → ${JSON.stringify(goal)}`;
+          expect(route, what).not.toBeNull();
+          expect(route?.at(-1)).toEqual(goal);
+          expect(walksClear(seat, route ?? [], grid), what).toBe(true);
+        }
+      // Thousands of routes: a few seconds alone, longer when the whole check runs at once.
+    },
+    30_000,
+  );
 
   it('goes round a partition instead of through it', () => {
     // From the architecture room to the review desk, the straight line crosses glass.

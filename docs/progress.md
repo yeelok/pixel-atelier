@@ -51,6 +51,7 @@ Each links to an ADR or doc where it matters. Review these first.
 
 ## Log
 
+- 2026-12-04: Weather and a story-style run panel (S4-Q55). `sky.ts` is a pure model of sun, moon, darkness and weather from the time (15-minute weather slots, blended), drawn as layers behind the window frame, with sunbeams and lamp pools in the room; `?weather=&hour=` overrides it. The run drawer is rebuilt around `lib/story.ts`, which turns a run's events and documents into rounds of steps (tested), with what needs the owner on top. An exhaustive routing test got a 30 s timeout, as it ran past 5 s under the full parallel check.
 - 2026-12-03: The office fills the window (S4-Q47–Q48). The standard plan stays as it is and grows open-office annexes (up to 48 staff desks on an ultrawide) at the sides or along the front; phones get a tall plan. It switches live on resize. Routes, spots and desks are tested in the grown plans.
 - 2026-12-03: Desks inside the rooms (S4-Q49). The annexes are gone; the standard plan's rooms stretch to the window (each axis mapped through the room edges, whole tiles), furniture stays anchored to its wall or the middle, and the team rooms fill with staff desks (about 10 at 1920 × 1080, up to 31 on an ultrawide).
 - 2026-12-03: The office fills the whole window (S4-Q50): zoom first, then a floor sized in whole tiles to fit, so any window size gets its own stretched plan. Staff desks are on an aligned grid; sofas, shelves, cabinets, lamps, plants and racks fill spare floor in the rooms and hall.

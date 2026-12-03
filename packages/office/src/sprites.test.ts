@@ -45,12 +45,18 @@ import {
   testBench,
   textBitmap,
   textWidth,
-  wallBitmap,
+  cityBitmap,
+  cloudBitmap,
+  panes,
+  skyBitmap,
+  wallFrameBitmap,
+  WINDOW,
   waterCooler,
   whiteboard,
   PERSON,
   type Pose,
 } from './sprites.js';
+import { skyAt } from './sky.js';
 import { toolGlow } from './state.js';
 
 describe('sprites', () => {
@@ -186,9 +192,60 @@ describe('sprites', () => {
     const f = floorBitmap(plan);
     expect([f.w, f.h]).toEqual([plan.floor.w * TILE, plan.floor.h * TILE]);
     expect(f.px.every((c) => c !== CLEAR)).toBe(true);
-    const w = wallBitmap(plan, 0.2, [[100, 140]]);
-    expect([w.w, w.h]).toEqual([plan.floor.w * TILE, WALL_TILES * TILE]);
+    const W = plan.floor.w * TILE;
+    const frame = wallFrameBitmap(plan, [[100, 140]]);
+    expect([frame.w, frame.h]).toEqual([W, WALL_TILES * TILE]);
+    // The panes are clear, so the view behind shows; the solid span is wall.
+    expect(getPx(frame, 12, WINDOW.top + 20)).toBe(CLEAR);
+    expect(getPx(frame, 120, WINDOW.top + 20)).not.toBe(CLEAR);
+    expect(panes(plan, [[100, 140]]).every(([a, b]) => b <= 100 || a >= 140)).toBe(true);
     expect(skyColor(0).top).not.toBe(skyColor(1).top);
+  });
+});
+
+describe('window view', () => {
+  const W = 200;
+  const row = (b: ReturnType<typeof skyBitmap>, y: number) =>
+    Array.from({ length: b.w }, (_, x) => getPx(b, x, y));
+
+  it('paints the sky behind the glass, with the sun by day and stars and moon at night', () => {
+    const noon = skyBitmap(W, skyAt(new Date(2026, 5, 4, 12), { weather: 'clear' }));
+    expect([noon.w, noon.h]).toEqual([W, WALL_TILES * TILE]);
+    expect(row(noon, 0).every((c) => c === CLEAR)).toBe(true);
+    expect(row(noon, WINDOW.top).every((c) => c !== CLEAR)).toBe(true);
+    // A bright sun disc somewhere high in the glass.
+    const bright = (c: number) => ((c >> 16) & 255) > 240 && ((c >> 8) & 255) > 220;
+    const band = Array.from({ length: WINDOW.bottom - WINDOW.top }, (_, i) =>
+      row(noon, WINDOW.top + i),
+    );
+    expect(band.flat().some(bright)).toBe(true);
+    // Full moon night (2024-01-25): stars and a lit moon; an overcast night has neither.
+    const night = skyAt(new Date(2024, 0, 25, 23), { weather: 'clear' });
+    const clearNight = skyBitmap(W, night).px.filter((c) => bright(c) || c === 0xf1f3f5).length;
+    const cloudyNight = skyBitmap(
+      W,
+      skyAt(new Date(2024, 0, 25, 23), { weather: 'storm' }),
+    ).px.filter((c) => c === 0xf1f3f5).length;
+    expect(clearNight).toBeGreaterThan(5);
+    expect(cloudyNight).toBe(0);
+  });
+
+  it('lights more city windows at night', () => {
+    const lit = (b: ReturnType<typeof cityBitmap>) => b.px.filter((c) => c === 0xffd97a).length;
+    const day = cityBitmap(W, skyAt(new Date(2026, 5, 4, 12), { weather: 'clear' }));
+    const night = cityBitmap(W, skyAt(new Date(2026, 5, 4, 23), { weather: 'clear' }));
+    expect(lit(night)).toBeGreaterThan(lit(day) * 3);
+    expect(row(day, 0).every((c) => c === CLEAR)).toBe(true);
+  });
+
+  it('draws clouds of a few shapes, on clear ground', () => {
+    for (let v = 0; v < 6; v++) {
+      const c = cloudBitmap(v);
+      expect(c.px).toHaveLength(c.w * c.h);
+      expect(c.px.some((p) => p !== CLEAR)).toBe(true);
+      expect(getPx(c, 0, 0)).toBe(CLEAR);
+    }
+    expect(cloudBitmap(0).px).not.toEqual(cloudBitmap(1).px);
   });
 });
 

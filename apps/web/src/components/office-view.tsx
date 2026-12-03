@@ -9,6 +9,7 @@ import {
   countdown,
   emptyOffice,
   fromSnapshot,
+  overrideFrom,
   playReplay,
   removeAgent,
   replaySchedule,
@@ -361,6 +362,8 @@ function OfficeCanvas({
           callbacks.current.onAgentGone(id);
         },
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        // `?weather=storm&hour=21` shows a given sky (for demos and checking the look).
+        sky: overrideFrom(window.location.search),
       });
       if (disposed) {
         created.destroy();
@@ -855,7 +858,7 @@ function RunDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         tabIndex={-1}
       />
       <section
-        className="flex w-full max-w-5xl flex-col border-l border-line bg-bg shadow-2xl"
+        className="flex w-full max-w-3xl flex-col border-l border-line bg-bg shadow-2xl"
         aria-label="Run"
         data-testid="run-drawer"
       >

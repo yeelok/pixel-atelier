@@ -7,6 +7,7 @@
  * S skin, T shirt, P trousers, F folder) are filled per agent or project.
  */
 import { TILE, WALL_TILES, partitions, type Furniture, type Plan, type ZoneId } from './layout.js';
+import { hash01, type SkyState } from './sky.js';
 
 export type Bitmap = { w: number; h: number; px: number[] };
 /** Transparent pixel. */
@@ -1440,61 +1441,190 @@ export function skyColor(daylightLevel: number): { top: number; bottom: number }
   return { top: mix(dusk.top, day.top, t), bottom: mix(dusk.bottom, day.bottom, t) };
 }
 
+/** The glass of the window wall, in wall pixels (from the top of the wall). */
+export const WINDOW = { top: 6, bottom: WALL_TILES * TILE - 10 };
+/** Window panes are this wide, mullion to mullion. */
+export const PANE = 24;
+
+/** The colour of the sky at the top and bottom of the glass, with clouds greying it over. */
+export function skyTones(sky: SkyState): { top: number; bottom: number } {
+  const base = skyColor(sky.daylight);
+  // Heavy cloud is a darker grey by day; at night it glows faintly with the city's light.
+  const grey = mix(mix(0x9aa3b0, 0x565d6c, sky.look.heavy), 0x222637, sky.nightfall);
+  const k = sky.look.cover * (0.25 + sky.look.heavy * 0.6);
+  return { top: mix(base.top, grey, k), bottom: mix(base.bottom, grey, k * 0.8) };
+}
+
+/** A round disc with a soft halo, for the sun. */
+function disc(b: Bitmap, cx: number, cy: number, r: number, core: number, halo: number, k: number) {
+  for (let y = -r - 3; y <= r + 3; y++)
+    for (let x = -r - 3; x <= r + 3; x++) {
+      const d = Math.hypot(x, y);
+      const px = Math.round(cx + x);
+      const py = Math.round(cy + y);
+      if (py < WINDOW.top || py >= WINDOW.bottom) continue;
+      const under = getPx(b, px, py);
+      if (under === CLEAR) continue;
+      if (d <= r) setPx(b, px, py, mix(under, core, k));
+      else if (d <= r + 3) setPx(b, px, py, mix(under, halo, k * 0.45 * (1 - (d - r) / 3)));
+    }
+}
+
 /**
- * The window wall along the top: a city skyline behind tall windows. Lit windows in the
- * buildings increase as it gets dark. `solid` spans (x0, x1 in pixels) are plain wall, for the
- * TV, whiteboard and boards hung there.
+ * The sky behind the glass: a gradient, stars at night (they twinkle as `beat` changes), and the
+ * sun or the moon (with its phase) crossing from left to right. Clear outside the glass band.
  */
-export function wallBitmap(
-  plan: Plan,
-  daylightLevel: number,
-  solid: [number, number][] = [],
-): Bitmap {
+export function skyBitmap(w: number, sky: SkyState, beat = 0): Bitmap {
+  const b = bitmap(w, WALL_TILES * TILE);
+  const { top, bottom } = skyTones(sky);
+  const band = WINDOW.bottom - WINDOW.top;
+  for (let y = WINDOW.top; y < WINDOW.bottom; y++) {
+    fillRect(b, 0, y, w, 1, mix(top, bottom, (y - WINDOW.top) / band));
+  }
+  // Stars, where the clouds leave gaps: fixed places, each blinking now and then.
+  const starry = sky.nightfall * (1 - sky.look.cover * 0.9) * (1 - sky.look.fog);
+  if (starry > 0.1) {
+    for (let y = WINDOW.top; y < WINDOW.top + band * 0.7; y++)
+      for (let x = 0; x < w; x++) {
+        const n = y * 4099 + x;
+        if (hash01(n, 11) > 1 / 55) continue;
+        if (hash01(n, 13) > starry) continue;
+        if (hash01(n, 20 + beat) < 0.25) continue;
+        setPx(b, x, y, mix(getPx(b, x, y), 0xffffff, 0.35 + hash01(n, 7) * 0.45));
+      }
+  }
+  // The sun, low and orange at the ends of the day, hidden behind heavy cloud.
+  const seen = 1 - sky.look.cover * (0.35 + sky.look.heavy * 0.65);
+  if (sky.sun.up && seen > 0.1) {
+    const cx = 8 + sky.sun.across * (w - 16);
+    const cy = WINDOW.bottom - 4 - sky.sun.altitude * band * 0.75;
+    const low = 1 - sky.sun.altitude;
+    disc(b, cx, cy, 4, mix(0xfff7d6, 0xffa94d, low), mix(0xfff3bf, 0xff8787, low), seen);
+  }
+  // The moon, lit on the right while waxing and on the left while waning.
+  if (sky.moon.visible && seen > 0.1) {
+    const cx = Math.round(8 + sky.moon.across * (w - 16));
+    const cy = Math.round(WINDOW.bottom - 6 - sky.moon.altitude * band * 0.7);
+    const r = 3;
+    for (let y = -r; y <= r; y++) {
+      const half = Math.sqrt(r * r - y * y);
+      for (let x = -r; x <= r; x++) {
+        if (Math.hypot(x, y) > r + 0.3) continue;
+        const u = half > 0 ? x / half : 0; // -1 (left edge) .. 1 (right edge)
+        const edge = 1 - 2 * sky.moon.lit;
+        const lit = sky.moon.waxing ? u > edge : u < -edge;
+        const under = getPx(b, cx + x, cy + y);
+        if (under === CLEAR) continue;
+        setPx(b, cx + x, cy + y, mix(under, lit ? 0xf1f3f5 : shade(under, 1.25), seen));
+      }
+    }
+  }
+  return b;
+}
+
+/**
+ * The city across the street, on clear ground (the sky shows above it). Building windows light
+ * up one by one as it gets dark, and haze over in fog.
+ */
+export function cityBitmap(w: number, sky: SkyState): Bitmap {
+  const b = bitmap(w, WALL_TILES * TILE);
+  const r = rng(99);
+  const night = sky.nightfall;
+  const lights = 0.05 + 0.5 * Math.max(night, sky.look.dim * 0.6);
+  const haze = mix(0xc5ccd6, 0x30364a, night);
+  let x = 0;
+  while (x < w) {
+    const bw = 10 + Math.floor(r() * 18);
+    const bh = 12 + Math.floor(r() * (WINDOW.bottom - WINDOW.top - 8));
+    const tone = r();
+    const day = mix(0x6f86a6, 0x9fb3cc, tone);
+    const dark = mix(0x141833, 0x2a2f55, tone);
+    const body = mix(mix(day, dark, night), haze, sky.look.fog * 0.7);
+    fillRect(b, x, WINDOW.bottom - bh, bw, bh, body);
+    for (let wy = WINDOW.bottom - bh + 3; wy < WINDOW.bottom - 2; wy += 4)
+      for (let wx = x + 2; wx < x + bw - 2; wx += 3) {
+        // Each window has its own rank, so lights come on one at a time as dusk deepens.
+        const lit = r() < lights;
+        const glass = shade(body, night > 0.5 ? 0.8 : 1.15);
+        setPx(b, wx, wy, lit ? mix(0xffd97a, haze, sky.look.fog * 0.5) : glass);
+      }
+    if (r() < 0.25) {
+      fillRect(b, x + Math.floor(bw / 2), WINDOW.bottom - bh - 4, 1, 4, body); // antenna
+      if (night > 0.5) setPx(b, x + Math.floor(bw / 2), WINDOW.bottom - bh - 5, 0xff6b6b);
+    }
+    x += bw + Math.floor(r() * 3);
+  }
+  return b;
+}
+
+/**
+ * The wall itself, in front of the view: window frames every `PANE` pixels, a transom and sill,
+ * plain wall where things hang (`solid` spans, x0..x1 in pixels) and the skirting. The panes are
+ * clear, so the sky, clouds, city and weather behind show through.
+ */
+export function wallFrameBitmap(plan: Plan, solid: [number, number][] = []): Bitmap {
   const W = plan.floor.w * TILE;
   const H = WALL_TILES * TILE;
   const b = bitmap(W, H);
   const wall = 0x6b5f78;
-  fillRect(b, 0, 0, W, H, wall);
-  const sky = skyColor(daylightLevel);
-  const top = 6;
-  const bottom = H - 10;
-  for (let y = top; y < bottom; y++) {
-    const c = mix(sky.top, sky.bottom, (y - top) / (bottom - top));
-    fillRect(b, 0, y, W, 1, c);
-  }
-  // Skyline: deterministic buildings with windows.
-  const r = rng(99);
-  const dark = daylightLevel < 0.4;
-  let x = 0;
-  while (x < W) {
-    const bw = 10 + Math.floor(r() * 18);
-    const bh = 12 + Math.floor(r() * (bottom - top - 8));
-    const body = dark ? mix(0x141833, 0x2a2f55, r()) : mix(0x6f86a6, 0x9fb3cc, r());
-    fillRect(b, x, bottom - bh, bw, bh, body);
-    for (let wy = bottom - bh + 3; wy < bottom - 2; wy += 4)
-      for (let wx = x + 2; wx < x + bw - 2; wx += 3) {
-        const lit = r() < (dark ? 0.45 : 0.08);
-        setPx(b, wx, wy, lit ? 0xffd97a : shade(body, dark ? 0.8 : 1.15));
-      }
-    if (r() < 0.25) fillRect(b, x + Math.floor(bw / 2), bottom - bh - 4, 1, 4, body); // antenna
-    x += bw + Math.floor(r() * 3);
-  }
-  // Window frames: mullions every 24px, a transom, the sill.
   const frame = 0x2c2733;
-  fillRect(b, 0, top - 2, W, 2, frame);
-  fillRect(b, 0, bottom, W, 2, frame);
-  for (let mx = 0; mx < W; mx += 24) fillRect(b, mx, top, 2, bottom - top, frame);
-  fillRect(b, 0, top + 10, W, 1, shade(frame, 1.4));
-  // Solid wall where things hang.
+  fillRect(b, 0, 0, W, WINDOW.top, wall);
+  fillRect(b, 0, WINDOW.bottom, W, H - WINDOW.bottom, wall);
+  fillRect(b, 0, WINDOW.top - 2, W, 2, frame);
+  fillRect(b, 0, WINDOW.bottom, W, 2, frame);
+  for (let mx = 0; mx < W; mx += PANE)
+    fillRect(b, mx, WINDOW.top, 2, WINDOW.bottom - WINDOW.top, frame);
+  fillRect(b, 0, WINDOW.top + 10, W, 1, shade(frame, 1.4));
   for (const [x0, x1] of solid) {
-    fillRect(b, x0, top - 2, x1 - x0, bottom - top + 4, wall);
-    fillRect(b, x0, top - 2, 1, bottom - top + 4, frame);
-    fillRect(b, x1 - 1, top - 2, 1, bottom - top + 4, frame);
+    fillRect(b, x0, WINDOW.top - 2, x1 - x0, WINDOW.bottom - WINDOW.top + 4, wall);
+    fillRect(b, x0, WINDOW.top - 2, 1, WINDOW.bottom - WINDOW.top + 4, frame);
+    fillRect(b, x1 - 1, WINDOW.top - 2, 1, WINDOW.bottom - WINDOW.top + 4, frame);
   }
-  // Skirting at the bottom of the wall.
   fillRect(b, 0, H - 8, W, 6, shade(wall, 0.85));
   fillRect(b, 0, H - 2, W, 2, 0x3a3242);
   fillRect(b, 0, 0, W, 2, 0x3a3242);
+  return b;
+}
+
+/** The glass panes the sun shines through: [x0, x1] in pixels, skipping the solid spans. */
+export function panes(plan: Plan, solid: [number, number][] = []): [number, number][] {
+  const W = plan.floor.w * TILE;
+  const out: [number, number][] = [];
+  for (let x = 0; x < W; x += PANE) {
+    const x0 = x + 2;
+    const x1 = Math.min(W, x + PANE);
+    if (x1 - x0 < 6) continue;
+    if (solid.some(([a, b2]) => a < x1 && b2 > x0)) continue;
+    out.push([x0, x1]);
+  }
+  return out;
+}
+
+/** A cloud: round lobes on a flat base, lit from above and shaded underneath. White, for tinting. */
+export function cloudBitmap(variant: number): Bitmap {
+  const r = rng(500 + variant);
+  const w = 26 + Math.floor(r() * 20);
+  const h = 11 + Math.floor(r() * 4);
+  const b = bitmap(w, h);
+  const base = h - 1;
+  const lobes: { x: number; y: number; r: number }[] = [];
+  for (let x = 4; x < w - 4; x += 4 + Math.floor(r() * 4)) {
+    const rad = 3 + r() * Math.min(5, h - 5);
+    lobes.push({ x, y: base - rad * 0.6, r: rad });
+  }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const inLobe = lobes.some((l) => Math.hypot(x - l.x, y - l.y) <= l.r);
+      const inBase = y >= base - 3 && x >= 2 && x < w - 2;
+      if (!inLobe && !inBase) continue;
+      const rim = !lobes.some((l) => Math.hypot(x - l.x, y - 1 - l.y) <= l.r) && y < base - 2;
+      setPx(
+        b,
+        x,
+        y,
+        y >= base - 1 ? 0xc3c9d3 : rim ? 0xffffff : y >= base - 3 ? 0xdde1e7 : 0xf1f3f5,
+      );
+    }
   return b;
 }
 
