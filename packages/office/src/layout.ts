@@ -4,6 +4,10 @@ import type { AgentRole, Stage } from '@pixel-atelier/events';
  * The office floor plan (office-view.md §1): the pipeline laid out as rooms, so a job's folder
  * physically moves through the office. Seen from above at a slight angle: the window wall runs
  * along the top, and coordinates are in floor tiles with (0,0) at the top-left of the floor.
+ *
+ * The office reflows to the window's shape (S4-Q47): every room keeps its size and its
+ * furniture, and a `Plan` says where the rooms go. A wide screen gets one long building, a
+ * phone a tall one, and anything in between the standard plan.
  */
 export type ZoneId =
   | 'reception'
@@ -21,47 +25,42 @@ export type Point = { x: number; y: number };
 
 export type Zone = { id: ZoneId; label: string; rect: Rect; floor: number };
 
-export const FLOOR = { w: 22, h: 14 };
+export const ZONE_IDS: readonly ZoneId[] = [
+  'product',
+  'architecture',
+  'engineering',
+  'qa',
+  'break',
+  'review',
+  'reception',
+  'owner',
+  'ops',
+];
 
-export const ZONES: Record<ZoneId, Zone> = {
-  product: {
-    id: 'product',
-    label: 'Product corner',
-    rect: { x: 0, y: 0, w: 6, h: 5 },
-    floor: 0xe9d8a6,
-  },
-  architecture: {
-    id: 'architecture',
-    label: 'Architecture room',
-    rect: { x: 6, y: 0, w: 5, h: 5 },
-    floor: 0xbfd7ea,
-  },
-  engineering: {
-    id: 'engineering',
-    label: 'Engineering pod',
-    rect: { x: 11, y: 0, w: 6, h: 6 },
-    floor: 0xcfe3c1,
-  },
-  qa: { id: 'qa', label: 'QA lab', rect: { x: 17, y: 0, w: 5, h: 6 }, floor: 0xd9c9e8 },
-  break: { id: 'break', label: 'Break room', rect: { x: 0, y: 5, w: 5, h: 5 }, floor: 0xf1c6a8 },
-  review: {
-    id: 'review',
-    label: 'Review desk',
-    rect: { x: 17, y: 6, w: 5, h: 4 },
-    floor: 0xf3d1d1,
-  },
-  reception: {
-    id: 'reception',
-    label: 'Reception',
-    rect: { x: 0, y: 10, w: 6, h: 4 },
-    floor: 0xd8d2c4,
-  },
-  owner: { id: 'owner', label: 'Your office', rect: { x: 7, y: 10, w: 6, h: 4 }, floor: 0xc9b79c },
-  ops: { id: 'ops', label: 'Server room', rect: { x: 17, y: 10, w: 5, h: 4 }, floor: 0xb8c4cc },
+export const ZONE_LABEL: Record<ZoneId, string> = {
+  product: 'Product corner',
+  architecture: 'Architecture room',
+  engineering: 'Engineering pod',
+  qa: 'QA lab',
+  break: 'Break room',
+  review: 'Review desk',
+  reception: 'Reception',
+  owner: 'Your office',
+  ops: 'Server room',
 };
 
-/** The door where temp hires walk in and out. */
-export const DOOR: Point = { x: 3, y: 14 };
+/** Every room is the same size in every plan, so its furniture fits. */
+const ZONE_SIZE: Record<ZoneId, { w: number; h: number; floor: number }> = {
+  product: { w: 6, h: 5, floor: 0xe9d8a6 },
+  architecture: { w: 5, h: 5, floor: 0xbfd7ea },
+  engineering: { w: 6, h: 6, floor: 0xcfe3c1 },
+  qa: { w: 5, h: 6, floor: 0xd9c9e8 },
+  break: { w: 5, h: 5, floor: 0xf1c6a8 },
+  review: { w: 5, h: 4, floor: 0xf3d1d1 },
+  reception: { w: 6, h: 4, floor: 0xd8d2c4 },
+  owner: { w: 6, h: 4, floor: 0xc9b79c },
+  ops: { w: 5, h: 4, floor: 0xb8c4cc },
+};
 
 /** Which room each stage's folder sits in. Gates land on the owner's desk (FR-008). */
 export function zoneOfStage(stage: Stage, resumeStage?: Stage | null): ZoneId {
@@ -118,41 +117,6 @@ export const ROLE_COLOR: Record<AgentRole, number> = {
   devops: 0x495057,
 };
 
-const center = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-
-/**
- * Where an agent sits, behind its desk. Core roles have a fixed desk; temp hires get desks in a
- * row in front of it. Three temps per role fit in every room; a fourth starts a row that the
- * shorter rooms can't hold.
- */
-export function deskOf(role: AgentRole, tempIndex = 0): Point {
-  const r = ZONES[ROLE_ZONE[role]].rect;
-  const c = center(r);
-  if (tempIndex === 0) return { x: c.x - 0.5, y: c.y - 0.4 };
-  const i = tempIndex - 1;
-  // Desks are 1.5 tiles wide; keep them off the glass partitions.
-  const margin = 0.9;
-  return {
-    x: r.x + margin + (i % 3) * ((r.w - 2 * margin) / 2),
-    y: c.y + 0.9 + Math.floor(i / 3) * 1.5,
-  };
-}
-
-/** Spots in the break room, one per agent, so they don't stand on each other. */
-export function breakSpot(i: number): Point {
-  const r = ZONES.break.rect;
-  return { x: r.x + 1 + (i % 3) * 1.2, y: r.y + 1.7 + Math.floor(i / 3) * 1.3 };
-}
-
-/** Folder slots in a zone, stacked in rows (the queue at reception, the owner's in-tray…). */
-export function folderSlot(zone: ZoneId, i: number): Point {
-  const r = ZONES[zone].rect;
-  return { x: r.x + 0.8 + (i % 4) * 0.7, y: r.y + r.h - 0.9 - Math.floor(i / 4) * 0.6 };
-}
-
-/** The owner's desk, where gate folders glow (FR-019). */
-export const OWNER_DESK: Point = { x: 10, y: 11.5 };
-
 /** Art pixels per floor tile. The renderer scales the whole scene up, pixel for pixel. */
 export const TILE = 16;
 /** Height of the window wall above the floor, in tiles. */
@@ -168,32 +132,6 @@ export const FEET = 6;
 
 /** Doorway width in every glass partition, in art pixels. */
 export const DOORWAY = 2 * TILE;
-
-/** A partition segment in world pixels, with its doorway gap (offsets along the segment). */
-export type Wall = {
-  x: number;
-  y: number;
-  len: number;
-  horizontal: boolean;
-  gap: [number, number];
-};
-
-/** Glass partitions along every room edge that isn't the outer wall, each with a doorway. */
-export function partitions(): Wall[] {
-  const walls: Wall[] = [];
-  const edge = (x: number, y: number, len: number, horizontal: boolean) => {
-    const start = Math.floor(len / 2 - DOORWAY / 2);
-    walls.push({ x, y, len, horizontal, gap: [start, start + DOORWAY] });
-  };
-  for (const z of Object.values(ZONES)) {
-    const { x, y, w, h } = z.rect;
-    if (y > 0) edge(x * TILE, y * TILE, w * TILE, true);
-    if (y + h < FLOOR.h) edge(x * TILE, (y + h) * TILE - 2, w * TILE, true);
-    if (x > 0) edge(x * TILE, y * TILE, h * TILE, false);
-    if (x + w < FLOOR.w) edge((x + w) * TILE - 2, y * TILE, h * TILE, false);
-  }
-  return walls;
-}
 
 export type FurnitureKind =
   | 'plant'
@@ -221,60 +159,6 @@ export type Furniture = {
   variant?: number;
 };
 
-export const FURNITURE: Furniture[] = [
-  { kind: 'plant', at: { x: 0.7, y: 1.4 }, w: 10, h: 13, foot: 4 },
-  { kind: 'shelf', at: { x: 5.3, y: 1.7 }, w: 18, h: 26, foot: 6, variant: 1 },
-  { kind: 'plant', at: { x: 10.4, y: 1.3 }, w: 10, h: 13, foot: 4 },
-  { kind: 'cooler', at: { x: 11.6, y: 1.6 }, w: 8, h: 15, foot: 4 },
-  { kind: 'plant', at: { x: 16.4, y: 1.3 }, w: 10, h: 13, foot: 4 },
-  { kind: 'bench', at: { x: 20, y: 5.7 }, w: 30, h: 12, foot: 8 },
-  { kind: 'plant', at: { x: 21.4, y: 1.3 }, w: 10, h: 13, foot: 4 },
-  { kind: 'fridge', at: { x: 0.6, y: 7.3 }, w: 14, h: 24, foot: 8 },
-  { kind: 'coffee', at: { x: 4.3, y: 6.5 }, w: 10, h: 12, foot: 6 },
-  { kind: 'sofa', at: { x: 2.5, y: 9.7 }, w: 40, h: 16, foot: 8 },
-  { kind: 'plant', at: { x: 4.5, y: 9.75 }, w: 10, h: 13, foot: 4 },
-  { kind: 'shelf', at: { x: 21.3, y: 7.7 }, w: 18, h: 26, foot: 6, variant: 3 },
-  { kind: 'plant', at: { x: 17.6, y: 7.5 }, w: 10, h: 13, foot: 4 },
-  { kind: 'reception', at: { x: 2.6, y: 12.3 }, w: 44, h: 14, foot: 9 },
-  { kind: 'plant', at: { x: 0.6, y: 13.7 }, w: 10, h: 13, foot: 4 },
-  { kind: 'plant', at: { x: 5.4, y: 13.7 }, w: 10, h: 13, foot: 4 },
-  { kind: 'shelf', at: { x: 12.4, y: 11.6 }, w: 18, h: 26, foot: 6, variant: 2 },
-  { kind: 'plant', at: { x: 7.6, y: 11.4 }, w: 10, h: 13, foot: 4 },
-  // A lounge in the hall: a meeting table with chairs behind it.
-  { kind: 'plant', at: { x: 6.5, y: 6.9 }, w: 10, h: 13, foot: 4 },
-  { kind: 'plant', at: { x: 16.4, y: 9.7 }, w: 10, h: 13, foot: 4 },
-  { kind: 'chair', at: { x: 9.6, y: 7.9 }, w: 14, h: 10, foot: 0 },
-  { kind: 'chair', at: { x: 11, y: 7.9 }, w: 14, h: 10, foot: 0 },
-  { kind: 'chair', at: { x: 12.4, y: 7.9 }, w: 14, h: 10, foot: 0 },
-  { kind: 'meeting', at: { x: 11, y: 8.9 }, w: 52, h: 12, foot: 8 },
-  { kind: 'rack', at: { x: 21.45, y: 11.85 }, w: 14, h: 28, foot: 8 },
-  { kind: 'rack', at: { x: 21.45, y: 13.75 }, w: 14, h: 28, foot: 8 },
-];
-
-/** The part of the floor a piece of furniture stands on, in world pixels. */
-export function footprint(f: { at: Point; w: number; foot: number }): Rect {
-  return { x: f.at.x * TILE - f.w / 2, y: f.at.y * TILE - f.foot, w: f.w, h: f.foot };
-}
-
-/** Desks block the floor in front of the chair (world pixels); the seat itself stays free. */
-export function deskFootprint(seat: Point): Rect {
-  return { x: seat.x * TILE - 12, y: seat.y * TILE + 8, w: 24, h: 8 };
-}
-
-/** Every desk an agent could get: the core desk and three temp desks per role. */
-export function allSeats(): Point[] {
-  return (Object.keys(ROLE_ZONE) as AgentRole[]).flatMap((role) =>
-    [0, 1, 2, 3].map((i) => deskOf(role, i)),
-  );
-}
-
-export const OWNER_DESK_FOOT: Rect = {
-  x: OWNER_DESK.x * TILE - 20,
-  y: OWNER_DESK.y * TILE + 2,
-  w: 40,
-  h: 10,
-};
-
 /**
  * Places an idle agent can wander to (feet positions in tiles). Each holds one person;
  * spots in the same `group` chat with each other. `gives: 'mug'` sends them back with coffee.
@@ -295,171 +179,410 @@ export type Spot = {
   breakSpot?: boolean;
 };
 
-export const SPOTS: Spot[] = [
-  {
-    id: 'coffee',
-    feet: { x: 4.3, y: 6.95 },
-    pose: 'stand',
-    facing: 'back',
-    stay: [4, 7],
-    weight: 25,
-    gives: 'mug',
-  },
-  {
-    id: 'fridge',
-    feet: { x: 1.5, y: 7.55 },
-    pose: 'stand',
-    facing: 'back',
-    stay: [4, 8],
-    weight: 8,
-  },
-  {
-    id: 'sofa-1',
-    feet: { x: 1.7, y: 9.55 },
+/** Things hung on the window wall, by their left edge in pixels (whiteboard and blueprint optional). */
+export type WallHangings = {
+  whiteboard?: number;
+  clock: number;
+  blueprint?: number;
+  tv: number;
+  fame: number;
+};
+
+export type PlanId = 'wide' | 'standard' | 'tall';
+
+export type Plan = {
+  id: PlanId;
+  floor: { w: number; h: number };
+  zones: Record<ZoneId, Zone>;
+  /** The entrance on the front edge, where temp hires walk in and out. */
+  door: Point;
+  /** The owner's desk, where gate folders glow (FR-019). */
+  ownerDesk: Point;
+  /** Centre of the hall lounge (its rug). */
+  lounge: Point;
+  furniture: Furniture[];
+  spots: Spot[];
+  wall: WallHangings;
+};
+
+// ---------- room contents, in tiles from each room's top-left ----------
+
+const plant = (x: number, y: number): Furniture => ({
+  kind: 'plant',
+  at: { x, y },
+  w: 10,
+  h: 13,
+  foot: 4,
+});
+const shelf = (x: number, y: number, variant: number): Furniture => ({
+  kind: 'shelf',
+  at: { x, y },
+  w: 18,
+  h: 26,
+  foot: 6,
+  variant,
+});
+
+type SpotSpec = Omit<Spot, 'feet'> & { feet: Point; window?: boolean };
+
+const stand = (
+  id: string,
+  x: number,
+  y: number,
+  stay: [number, number],
+  weight: number,
+  extra: Partial<SpotSpec> = {},
+): SpotSpec => ({
+  id,
+  feet: { x, y },
+  pose: 'stand',
+  facing: 'back',
+  stay,
+  weight,
+  ...extra,
+});
+const seat = (id: string, x: number, y: number, group: string, stay: [number, number]) =>
+  ({
+    id,
+    feet: { x, y },
     pose: 'sit',
     facing: 'front',
-    stay: [20, 40],
+    stay,
     weight: 6,
-    group: 'sofa',
-    zBias: 4,
+    group,
     breakSpot: true,
+  }) satisfies SpotSpec;
+
+/** What stands in each room. Spots marked `window` only exist when the room is on the window wall. */
+const ROOM_KIT: Record<ZoneId, { furniture: Furniture[]; spots: SpotSpec[] }> = {
+  product: {
+    furniture: [plant(0.7, 1.4), shelf(5.3, 1.7, 1)],
+    spots: [
+      stand('window-pm', 1.7, 0.75, [8, 15], 5, { window: true }),
+      stand('shelf-pm', 5.3, 2.05, [6, 12], 5),
+    ],
   },
-  {
-    id: 'sofa-2',
-    feet: { x: 2.5, y: 9.55 },
-    pose: 'sit',
-    facing: 'front',
-    stay: [20, 40],
-    weight: 6,
-    group: 'sofa',
-    zBias: 4,
-    breakSpot: true,
+  architecture: {
+    furniture: [plant(4.4, 1.3)],
+    spots: [stand('window-arch', 2.6, 0.75, [8, 15], 5, { window: true })],
   },
-  {
-    id: 'sofa-3',
-    feet: { x: 3.3, y: 9.55 },
-    pose: 'sit',
-    facing: 'front',
-    stay: [20, 40],
-    weight: 6,
-    group: 'sofa',
-    zBias: 4,
-    breakSpot: true,
+  engineering: {
+    furniture: [{ kind: 'cooler', at: { x: 0.6, y: 1.6 }, w: 8, h: 15, foot: 4 }, plant(5.4, 1.3)],
+    spots: [
+      {
+        ...stand('cooler-1', 1.3, 1.8, [8, 16], 10, { group: 'cooler', breakSpot: true }),
+        pose: 'drink',
+        facing: 'front',
+      },
+      {
+        ...stand('cooler-2', 0.2, 2.3, [8, 16], 10, { group: 'cooler', breakSpot: true }),
+        pose: 'drink',
+        facing: 'front',
+      },
+    ],
   },
-  {
-    id: 'lounge-1',
-    feet: { x: 9.6, y: 8.15 },
-    pose: 'sit',
-    facing: 'front',
-    stay: [15, 30],
-    weight: 6,
-    group: 'lounge',
-    breakSpot: true,
+  qa: {
+    furniture: [{ kind: 'bench', at: { x: 3, y: 5.7 }, w: 30, h: 12, foot: 8 }, plant(4.4, 1.3)],
+    spots: [stand('window-qa', 3.5, 0.75, [8, 15], 5, { window: true })],
   },
-  {
-    id: 'lounge-2',
-    feet: { x: 11, y: 8.15 },
-    pose: 'sit',
-    facing: 'front',
-    stay: [15, 30],
-    weight: 6,
-    group: 'lounge',
-    breakSpot: true,
+  break: {
+    furniture: [
+      { kind: 'fridge', at: { x: 0.6, y: 2.3 }, w: 14, h: 24, foot: 8 },
+      { kind: 'coffee', at: { x: 4.3, y: 1.5 }, w: 10, h: 12, foot: 6 },
+      { kind: 'sofa', at: { x: 2.5, y: 4.7 }, w: 40, h: 16, foot: 8 },
+      { ...plant(4.5, 4.75) },
+    ],
+    spots: [
+      stand('coffee', 4.3, 1.95, [4, 7], 25, { gives: 'mug' }),
+      stand('fridge', 1.5, 2.55, [4, 8], 8),
+      ...[1.7, 2.5, 3.3].map((x, i) => ({
+        ...seat(`sofa-${String(i + 1)}`, x, 4.55, 'sofa', [20, 40]),
+        zBias: 4,
+      })),
+    ],
   },
-  {
-    id: 'lounge-3',
-    feet: { x: 12.4, y: 8.15 },
-    pose: 'sit',
-    facing: 'front',
-    stay: [15, 30],
-    weight: 6,
-    group: 'lounge',
-    breakSpot: true,
+  review: {
+    furniture: [shelf(4.3, 1.7, 3), plant(0.6, 1.5)],
+    spots: [stand('shelf-review', 3.3, 1.9, [6, 12], 5)],
   },
-  {
-    id: 'cooler-1',
-    feet: { x: 12.3, y: 1.8 },
-    pose: 'drink',
-    facing: 'front',
-    stay: [8, 16],
-    weight: 10,
-    group: 'cooler',
-    breakSpot: true,
+  reception: {
+    furniture: [
+      { kind: 'reception', at: { x: 2.6, y: 2.3 }, w: 44, h: 14, foot: 9 },
+      plant(0.6, 3.7),
+      plant(5.4, 3.7),
+    ],
+    spots: [],
   },
-  {
-    id: 'cooler-2',
-    feet: { x: 11.2, y: 2.3 },
-    pose: 'drink',
-    facing: 'front',
-    stay: [8, 16],
-    weight: 10,
-    group: 'cooler',
-    breakSpot: true,
+  owner: { furniture: [shelf(5.4, 1.6, 2), plant(0.6, 1.4)], spots: [] },
+  ops: {
+    furniture: [
+      { kind: 'rack', at: { x: 4.45, y: 1.85 }, w: 14, h: 28, foot: 8 },
+      { kind: 'rack', at: { x: 4.45, y: 3.75 }, w: 14, h: 28, foot: 8 },
+    ],
+    spots: [],
   },
-  {
-    id: 'window-pm',
-    feet: { x: 1.7, y: 0.75 },
-    pose: 'stand',
-    facing: 'back',
-    stay: [8, 15],
-    weight: 5,
-  },
-  {
-    id: 'window-arch',
-    feet: { x: 8.6, y: 0.75 },
-    pose: 'stand',
-    facing: 'back',
-    stay: [8, 15],
-    weight: 5,
-  },
-  {
-    id: 'window-qa',
-    feet: { x: 20.5, y: 0.75 },
-    pose: 'stand',
-    facing: 'back',
-    stay: [8, 15],
-    weight: 5,
-  },
-  {
-    id: 'shelf-pm',
-    feet: { x: 5.3, y: 2.05 },
-    pose: 'stand',
-    facing: 'back',
-    stay: [6, 12],
-    weight: 5,
-  },
-  {
-    id: 'shelf-review',
-    feet: { x: 20.3, y: 7.9 },
-    pose: 'stand',
-    facing: 'back',
-    stay: [6, 12],
-    weight: 5,
-  },
-  {
-    id: 'hall-1',
-    feet: { x: 7.5, y: 9.4 },
-    pose: 'stand',
-    facing: 'front',
-    stay: [3, 6],
-    weight: 4,
-    group: 'hall',
-  },
-  {
-    id: 'hall-2',
-    feet: { x: 8.4, y: 9.6 },
-    pose: 'stand',
-    facing: 'front',
-    stay: [3, 6],
-    weight: 4,
-    group: 'hall',
-  },
-  {
-    id: 'hall-3',
-    feet: { x: 14.6, y: 5.9 },
-    pose: 'stand',
-    facing: 'front',
-    stay: [3, 6],
-    weight: 4,
-  },
+};
+
+/** Where the owner's desk stands in their office. */
+const OWNER_DESK_AT: Point = { x: 3, y: 1.5 };
+
+const add = (a: Point, b: Point): Point => ({ x: a.x + b.x, y: a.y + b.y });
+
+type PlanSpec = {
+  id: PlanId;
+  floor: { w: number; h: number };
+  rooms: Record<ZoneId, Point>;
+  doorX: number;
+  lounge: Point;
+  /** Hall plants, and hall spots (in floor tiles). */
+  plants: Point[];
+  spots: SpotSpec[];
+  wall: WallHangings;
+};
+
+function makePlan(p: PlanSpec): Plan {
+  const zones = Object.fromEntries(
+    ZONE_IDS.map((id) => {
+      const s = ZONE_SIZE[id];
+      const o = p.rooms[id];
+      return [
+        id,
+        { id, label: ZONE_LABEL[id], rect: { x: o.x, y: o.y, w: s.w, h: s.h }, floor: s.floor },
+      ];
+    }),
+  ) as Record<ZoneId, Zone>;
+  const furniture: Furniture[] = [];
+  const spots: Spot[] = [];
+  const keep = ({ window, ...s }: SpotSpec, o: Point): Spot | null =>
+    window && o.y > 0 ? null : { ...s, feet: add(o, s.feet) };
+  for (const id of ZONE_IDS) {
+    const o = p.rooms[id];
+    const kit = ROOM_KIT[id];
+    for (const f of kit.furniture) furniture.push({ ...f, at: add(o, f.at) });
+    for (const s of kit.spots) {
+      const k = keep(s, o);
+      if (k) spots.push(k);
+    }
+  }
+  // The hall lounge: three chairs behind a meeting table, on a rug.
+  const l = p.lounge;
+  for (const dx of [-1.4, 0, 1.4]) {
+    furniture.push({ kind: 'chair', at: { x: l.x + dx, y: l.y - 0.3 }, w: 14, h: 10, foot: 0 });
+  }
+  furniture.push({ kind: 'meeting', at: { x: l.x, y: l.y + 0.7 }, w: 52, h: 12, foot: 8 });
+  [-1.4, 0, 1.4].forEach((dx, i) => {
+    spots.push(seat(`lounge-${String(i + 1)}`, l.x + dx, l.y - 0.05, 'lounge', [15, 30]));
+  });
+  for (const at of p.plants) furniture.push(plant(at.x, at.y));
+  for (const s of p.spots) {
+    const k = keep(s, { x: 0, y: 0 });
+    if (k) spots.push(k);
+  }
+  return {
+    id: p.id,
+    floor: p.floor,
+    zones,
+    door: { x: p.doorX, y: p.floor.h },
+    ownerDesk: add(p.rooms.owner, OWNER_DESK_AT),
+    lounge: p.lounge,
+    furniture,
+    spots,
+    wall: p.wall,
+  };
+}
+
+const hallPair = (a: Point, b: Point): SpotSpec[] => [
+  { ...stand('hall-1', a.x, a.y, [3, 6], 4, { group: 'hall' }), facing: 'front' },
+  { ...stand('hall-2', b.x, b.y, [3, 6], 4, { group: 'hall' }), facing: 'front' },
 ];
+const hallSpot = (x: number, y: number): SpotSpec => ({
+  ...stand('hall-3', x, y, [3, 6], 4),
+  facing: 'front',
+});
+
+/**
+ * The three plans. Aspect ratios (floor plus window wall): wide 30×16 ≈ 1.9, standard 22×18
+ * ≈ 1.2, tall 14×28 = 0.5.
+ */
+export const PLANS: Record<PlanId, Plan> = {
+  // One long building: the pipeline rooms along the windows, a window nook between QA and the
+  // break room, and the lounge by the entrance.
+  wide: makePlan({
+    id: 'wide',
+    floor: { w: 30, h: 12 },
+    rooms: {
+      product: { x: 0, y: 0 },
+      architecture: { x: 6, y: 0 },
+      engineering: { x: 11, y: 0 },
+      qa: { x: 17, y: 0 },
+      break: { x: 25, y: 0 },
+      reception: { x: 0, y: 8 },
+      owner: { x: 12, y: 8 },
+      review: { x: 20, y: 8 },
+      ops: { x: 25, y: 8 },
+    },
+    doorX: 3,
+    lounge: { x: 9, y: 9.7 },
+    plants: [
+      { x: 24.4, y: 1.3 },
+      { x: 18.9, y: 11.6 },
+      { x: 0.6, y: 7.4 },
+    ],
+    spots: [
+      ...hallPair({ x: 19.4, y: 7.3 }, { x: 20.3, y: 7.5 }),
+      hallSpot(8.5, 6.6),
+      stand('window-nook', 23.5, 0.75, [8, 15], 6, { window: true }),
+    ],
+    wall: { whiteboard: 14, clock: 121, blueprint: 146, tv: 220, fame: 392 },
+  }),
+  standard: makePlan({
+    id: 'standard',
+    floor: { w: 22, h: 14 },
+    rooms: {
+      product: { x: 0, y: 0 },
+      architecture: { x: 6, y: 0 },
+      engineering: { x: 11, y: 0 },
+      qa: { x: 17, y: 0 },
+      break: { x: 0, y: 5 },
+      review: { x: 17, y: 6 },
+      reception: { x: 0, y: 10 },
+      owner: { x: 7, y: 10 },
+      ops: { x: 17, y: 10 },
+    },
+    doorX: 3,
+    lounge: { x: 11, y: 8.2 },
+    plants: [
+      { x: 6.5, y: 6.9 },
+      { x: 16.4, y: 9.7 },
+    ],
+    spots: [...hallPair({ x: 7.5, y: 9.4 }, { x: 8.4, y: 9.6 }), hallSpot(14.6, 5.9)],
+    wall: { whiteboard: 14, clock: 121, blueprint: 146, tv: 198, fame: 288 },
+  }),
+  // Two columns of rooms either side of a corridor, the lounge at the bottom right.
+  tall: makePlan({
+    id: 'tall',
+    floor: { w: 14, h: 24 },
+    rooms: {
+      product: { x: 0, y: 0 },
+      engineering: { x: 0, y: 5 },
+      break: { x: 0, y: 11 },
+      owner: { x: 0, y: 16 },
+      reception: { x: 0, y: 20 },
+      architecture: { x: 9, y: 0 },
+      qa: { x: 9, y: 5 },
+      review: { x: 9, y: 11 },
+      ops: { x: 9, y: 15 },
+    },
+    doorX: 3,
+    lounge: { x: 10.8, y: 21.2 },
+    plants: [
+      { x: 8.4, y: 1.3 },
+      { x: 6.6, y: 23.7 },
+    ],
+    spots: [
+      ...hallPair({ x: 7, y: 13.4 }, { x: 8, y: 13.6 }),
+      hallSpot(7.5, 6.2),
+      stand('window-hall', 7.4, 0.75, [8, 15], 6, { window: true }),
+    ],
+    wall: { clock: 10, tv: 40, blueprint: 104, fame: 166 },
+  }),
+};
+
+/** Width over height of a plan, including the window wall above the floor. */
+export function planAspect(plan: Plan): number {
+  return plan.floor.w / (plan.floor.h + WALL_TILES);
+}
+
+/**
+ * The plan whose shape is closest to a screen of this size. With `current`, a plan only changes
+ * once another fits clearly better, so dragging a window edge near the boundary doesn't flip
+ * the office back and forth.
+ */
+export function planFor(width: number, height: number, current?: Plan): Plan {
+  const aspect = width / Math.max(1, height);
+  const off = (p: Plan) => Math.abs(Math.log(aspect / planAspect(p)));
+  let best = PLANS.standard;
+  for (const p of Object.values(PLANS)) if (off(p) < off(best)) best = p;
+  if (current && off(current) - off(best) < 0.08) return current;
+  return best;
+}
+
+const center = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+/**
+ * Where an agent sits, behind its desk. Core roles have a fixed desk; temp hires get desks in a
+ * row in front of it. Three temps per role fit in every room; a fourth starts a row that the
+ * shorter rooms can't hold.
+ */
+export function deskOf(plan: Plan, role: AgentRole, tempIndex = 0): Point {
+  const r = plan.zones[ROLE_ZONE[role]].rect;
+  const c = center(r);
+  if (tempIndex === 0) return { x: c.x - 0.5, y: c.y - 0.4 };
+  const i = tempIndex - 1;
+  // Desks are 1.5 tiles wide; keep them off the glass partitions.
+  const margin = 0.9;
+  return {
+    x: r.x + margin + (i % 3) * ((r.w - 2 * margin) / 2),
+    y: c.y + 0.9 + Math.floor(i / 3) * 1.5,
+  };
+}
+
+/** Spots in the break room, one per agent, so they don't stand on each other. */
+export function breakSpot(plan: Plan, i: number): Point {
+  const r = plan.zones.break.rect;
+  return { x: r.x + 1 + (i % 3) * 1.2, y: r.y + 1.7 + Math.floor(i / 3) * 1.3 };
+}
+
+/** Folder slots in a zone, stacked in rows (the queue at reception, the owner's in-tray…). */
+export function folderSlot(plan: Plan, zone: ZoneId, i: number): Point {
+  const r = plan.zones[zone].rect;
+  return { x: r.x + 0.8 + (i % 4) * 0.7, y: r.y + r.h - 0.9 - Math.floor(i / 4) * 0.6 };
+}
+
+/** A partition segment in world pixels, with its doorway gap (offsets along the segment). */
+export type Wall = {
+  x: number;
+  y: number;
+  len: number;
+  horizontal: boolean;
+  gap: [number, number];
+};
+
+/** Glass partitions along every room edge that isn't the outer wall, each with a doorway. */
+export function partitions(plan: Plan): Wall[] {
+  const walls: Wall[] = [];
+  const edge = (x: number, y: number, len: number, horizontal: boolean) => {
+    const start = Math.floor(len / 2 - DOORWAY / 2);
+    walls.push({ x, y, len, horizontal, gap: [start, start + DOORWAY] });
+  };
+  for (const z of Object.values(plan.zones)) {
+    const { x, y, w, h } = z.rect;
+    if (y > 0) edge(x * TILE, y * TILE, w * TILE, true);
+    if (y + h < plan.floor.h) edge(x * TILE, (y + h) * TILE - 2, w * TILE, true);
+    if (x > 0) edge(x * TILE, y * TILE, h * TILE, false);
+    if (x + w < plan.floor.w) edge((x + w) * TILE - 2, y * TILE, h * TILE, false);
+  }
+  return walls;
+}
+
+/** The part of the floor a piece of furniture stands on, in world pixels. */
+export function footprint(f: { at: Point; w: number; foot: number }): Rect {
+  return { x: f.at.x * TILE - f.w / 2, y: f.at.y * TILE - f.foot, w: f.w, h: f.foot };
+}
+
+/** Desks block the floor in front of the chair (world pixels); the seat itself stays free. */
+export function deskFootprint(seat: Point): Rect {
+  return { x: seat.x * TILE - 12, y: seat.y * TILE + 8, w: 24, h: 8 };
+}
+
+/** Every desk an agent could get: the core desk and three temp desks per role. */
+export function allSeats(plan: Plan): Point[] {
+  return (Object.keys(ROLE_ZONE) as AgentRole[]).flatMap((role) =>
+    [0, 1, 2, 3].map((i) => deskOf(plan, role, i)),
+  );
+}
+
+/** The floor under the owner's desk (world pixels). */
+export function ownerDeskFoot(plan: Plan): Rect {
+  return { x: plan.ownerDesk.x * TILE - 20, y: plan.ownerDesk.y * TILE + 2, w: 40, h: 10 };
+}

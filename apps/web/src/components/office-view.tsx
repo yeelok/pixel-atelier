@@ -3,7 +3,8 @@
 import type { FactoryEvent, ProjectDto, RunDto } from '@pixel-atelier/events';
 import {
   ROLE_LABEL,
-  ZONES,
+  ZONE_IDS,
+  ZONE_LABEL,
   applyEvent,
   countdown,
   emptyOffice,
@@ -445,9 +446,9 @@ function Toolbar({
         }}
       >
         <option value="">Jump to room…</option>
-        {Object.values(ZONES).map((z) => (
-          <option key={z.id} value={z.id}>
-            {z.label}
+        {ZONE_IDS.map((id) => (
+          <option key={id} value={id}>
+            {ZONE_LABEL[id]}
           </option>
         ))}
       </select>

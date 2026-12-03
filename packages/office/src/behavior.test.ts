@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { Crowd, type AgentInput } from './behavior.js';
-import { DOOR, SPOTS, deskOf } from './layout.js';
+import { PLANS, deskOf } from './layout.js';
 
-const seat = deskOf('engineer');
+const seat = deskOf(PLANS.standard, 'engineer');
+const plans = Object.values(PLANS);
 
 function run(crowd: Crowd, seconds: number, agents: AgentInput[], each?: () => void) {
   for (let t = 0; t < seconds; t += 0.05) {
@@ -62,10 +63,10 @@ describe('Crowd', () => {
     expect(m?.pose).toBe('type');
   });
 
-  it('never puts two people on one spot, and they chat when together', () => {
-    const c = new Crowd();
+  it.each(plans)('never puts two people on one spot, and they chat ($id plan)', (plan) => {
+    const c = new Crowd(plan);
     const ids = ['pm', 'architect', 'engineer', 'qa', 'reviewer', 'devops'] as const;
-    for (const id of ids) c.add(id, deskOf(id));
+    for (const id of ids) c.add(id, deskOf(plan, id));
     const idle = ids.map((id) => ({ id, status: 'idle' as const, location: 'desk' as const }));
     const lines = new Set<string>();
     run(c, 600, idle, () => {
@@ -79,21 +80,21 @@ describe('Crowd', () => {
     expect(lines.size).toBeGreaterThan(0);
   });
 
-  it('walks temps in from the door and out again', () => {
-    const c = new Crowd();
-    const tempSeat = deskOf('engineer', 1);
-    c.add('temp-1', tempSeat, DOOR);
+  it.each(plans)('walks temps in from the door and out again ($id plan)', (plan) => {
+    const c = new Crowd(plan);
+    const tempSeat = deskOf(plan, 'engineer', 1);
+    c.add('temp-1', tempSeat, plan.door);
     run(c, 20, [{ id: 'temp-1', status: 'working', location: 'desk' }]);
     expect(c.look('temp-1')?.atDesk).toBe(true);
     run(c, 20, [{ id: 'temp-1', status: 'idle', location: 'leaving' }]);
     expect(c.look('temp-1')?.gone).toBe(true);
   });
 
-  it('heads for the sofa and lounge on a usage break', () => {
-    const c = new Crowd();
-    c.add('pm', deskOf('pm'));
+  it.each(plans)('heads for the sofa and lounge on a usage break ($id plan)', (plan) => {
+    const c = new Crowd(plan);
+    c.add('pm', deskOf(plan, 'pm'));
     run(c, 30, [{ id: 'pm', status: 'on_break', location: 'break' }]);
-    const spot = SPOTS.find((s) => s.id === c.spotOf('pm'));
+    const spot = plan.spots.find((s) => s.id === c.spotOf('pm'));
     expect(spot?.breakSpot).toBe(true);
     expect(c.look('pm')?.walking).toBe(false);
   });
@@ -101,7 +102,7 @@ describe('Crowd', () => {
   it('is the same on every screen', () => {
     const trace = () => {
       const c = new Crowd();
-      c.add('qa', deskOf('qa'));
+      c.add('qa', deskOf(PLANS.standard, 'qa'));
       const out: string[] = [];
       run(c, 120, [{ id: 'qa', status: 'idle', location: 'desk' }], () => {
         const m = c.look('qa');

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { DOOR, FEET, SPOTS, TILE, allSeats, breakSpot, deskOf, type Point } from './layout.js';
-import { CELL, buildNav, findPath, walkable } from './nav.js';
+import { FEET, PLANS, TILE, allSeats, breakSpot, deskOf, type Plan, type Point } from './layout.js';
+import { CELL, buildNav, findPath, walkable, type Nav } from './nav.js';
 
-const nav = buildNav();
+const nav = buildNav(PLANS.standard);
+const plans = Object.values(PLANS);
 const toPos = (feet: Point): Point => ({ x: feet.x, y: feet.y - FEET / TILE });
 
 /** Every short step along a route stays on walkable floor (start and goal excepted). */
-function walksClear(from: Point, route: Point[]): boolean {
+function walksClear(from: Point, route: Point[], grid: Nav = nav): boolean {
   let prev = from;
   for (const [i, p] of route.entries()) {
     const steps = Math.ceil((Math.hypot(p.x - prev.x, p.y - prev.y) * TILE) / 1);
@@ -19,7 +20,7 @@ function walksClear(from: Point, route: Point[]): boolean {
       const nearEnd =
         Math.hypot((q.x - from.x) * TILE, (q.y - from.y) * TILE) < CELL * 1.5 ||
         (i === route.length - 1 && Math.hypot((q.x - p.x) * TILE, (q.y - p.y) * TILE) < CELL * 1.5);
-      if (!nearEnd && !walkable(nav, q)) return false;
+      if (!nearEnd && !walkable(grid, q)) return false;
     }
     prev = p;
   }
@@ -37,32 +38,37 @@ describe('nav', () => {
     expect(walkable(nav, toPos({ x: 8, y: 7 }))).toBe(true);
   });
 
-  it('routes every desk to every spot, the break room and the door, through clear floor', () => {
-    const goals = [...SPOTS.map((s) => toPos(s.feet)), breakSpot(0), breakSpot(4), DOOR];
-    for (const seat of allSeats())
+  it.each(plans)('routes every desk to every spot and the door ($id plan)', (plan: Plan) => {
+    const grid = buildNav(plan);
+    const goals = [
+      ...plan.spots.map((s) => toPos(s.feet)),
+      breakSpot(plan, 0),
+      breakSpot(plan, 4),
+      plan.door,
+    ];
+    for (const seat of allSeats(plan))
       for (const goal of goals) {
-        const route = findPath(nav, seat, goal);
-        expect(route, `${JSON.stringify(seat)} → ${JSON.stringify(goal)}`).not.toBeNull();
+        const route = findPath(grid, seat, goal);
+        const what = `${plan.id}: ${JSON.stringify(seat)} → ${JSON.stringify(goal)}`;
+        expect(route, what).not.toBeNull();
         expect(route?.at(-1)).toEqual(goal);
-        expect(
-          walksClear(seat, route ?? []),
-          `${JSON.stringify(seat)} → ${JSON.stringify(goal)}`,
-        ).toBe(true);
+        expect(walksClear(seat, route ?? [], grid), what).toBe(true);
       }
   });
 
   it('goes round a partition instead of through it', () => {
     // From the architecture room to the review desk, the straight line crosses glass.
-    const from = deskOf('architect');
-    const to = deskOf('reviewer');
+    const from = deskOf(PLANS.standard, 'architect');
+    const to = deskOf(PLANS.standard, 'reviewer');
     const route = findPath(nav, from, to) ?? [];
     expect(route.length).toBeGreaterThan(1);
     expect(walksClear(from, route)).toBe(true);
   });
 
-  it('keeps every spot on reachable, open floor', () => {
-    for (const s of SPOTS) {
-      expect(findPath(nav, toPos(s.feet), DOOR), s.id).not.toBeNull();
+  it.each(plans)('keeps every spot on reachable floor ($id plan)', (plan: Plan) => {
+    const grid = buildNav(plan);
+    for (const s of plan.spots) {
+      expect(findPath(grid, toPos(s.feet), plan.door), `${plan.id}: ${s.id}`).not.toBeNull();
     }
   });
 });

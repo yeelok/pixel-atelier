@@ -1,6 +1,14 @@
 import type { AgentStatus } from '@pixel-atelier/events';
 
-import { DOOR, FEET, SPOTS, TILE, breakSpot, type Point, type Spot } from './layout.js';
+import {
+  FEET,
+  PLANS,
+  TILE,
+  breakSpot,
+  type Plan as FloorPlan,
+  type Point,
+  type Spot,
+} from './layout.js';
 import { buildNav, findPath, type Nav } from './nav.js';
 import { hash, rng, type Facing, type Pose } from './sprites.js';
 
@@ -120,11 +128,17 @@ export class Crowd {
   private readonly chats = new Map<string, { since: number; seed: number }>();
   private time = 0;
 
+  private readonly nav: Nav;
+
   constructor(
-    private readonly nav: Nav = buildNav(),
+    /** The floor plan everyone walks around. */
+    readonly layout: FloorPlan = PLANS.standard,
+    nav?: Nav,
     /** `wander: false` keeps idle agents at their desks (for reduced motion). */
     private readonly opts: { wander?: boolean } = {},
-  ) {}
+  ) {
+    this.nav = nav ?? buildNav(layout);
+  }
 
   get now(): number {
     return this.time;
@@ -262,7 +276,7 @@ export class Crowd {
       if (m.plan.kind !== 'leave') {
         this.release(m.id);
         m.plan = { kind: 'leave' };
-        this.go(m, DOOR, SPEED.commute);
+        this.go(m, this.layout.door, SPEED.commute);
       } else if (m.route.length === 0) m.gone = true;
       return;
     }
@@ -272,7 +286,7 @@ export class Crowd {
         const spot = this.freeSpot(m, (s) => s.breakSpot === true);
         m.plan = { kind: 'break', spot, index: breakIndex };
         if (spot) this.claims.set(spot.id, m.id);
-        this.go(m, spot ? toPos(spot.feet) : breakSpot(breakIndex), SPEED.commute);
+        this.go(m, spot ? toPos(spot.feet) : breakSpot(this.layout, breakIndex), SPEED.commute);
       }
       return;
     }
@@ -344,7 +358,7 @@ export class Crowd {
 
   /** A weighted pick among spots nobody holds. */
   private freeSpot(m: Mind, ok: (s: Spot) => boolean): Spot | null {
-    const options = SPOTS.filter((s) => ok(s) && !this.claims.has(s.id));
+    const options = this.layout.spots.filter((s) => ok(s) && !this.claims.has(s.id));
     const total = options.reduce((n, s) => n + s.weight, 0);
     if (total <= 0) return null;
     let x = m.rand() * total;
@@ -396,7 +410,8 @@ export class Crowd {
     const spot =
       plan.kind === 'trip' && plan.arrived ? plan.spot : plan.kind === 'break' ? plan.spot : null;
     if (!spot?.group) return null;
-    const members = SPOTS.filter((s) => s.group === spot.group)
+    const members = this.layout.spots
+      .filter((s) => s.group === spot.group)
       .map((s) => this.claims.get(s.id))
       .filter((id): id is string => {
         if (!id) return false;

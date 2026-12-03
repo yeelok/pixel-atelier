@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FLOOR, FURNITURE, TILE, WALL_TILES } from './layout.js';
+import { PLANS, TILE, WALL_TILES } from './layout.js';
 import {
   CLEAR,
   blueprint,
@@ -132,18 +132,18 @@ describe('sprites', () => {
   });
 
   it('sizes floor furniture the way the layout says', () => {
-    for (const f of FURNITURE) {
+    for (const f of Object.values(PLANS).flatMap((p) => p.furniture)) {
       const b = furnitureBitmap(f);
       expect([f.kind, b.w, b.h]).toEqual([f.kind, f.w, f.h]);
     }
   });
 
-  it('draws the floor and window wall at the right size', () => {
-    const f = floorBitmap();
-    expect([f.w, f.h]).toEqual([FLOOR.w * TILE, FLOOR.h * TILE]);
+  it.each(Object.values(PLANS))('draws the floor and window wall at size ($id plan)', (plan) => {
+    const f = floorBitmap(plan);
+    expect([f.w, f.h]).toEqual([plan.floor.w * TILE, plan.floor.h * TILE]);
     expect(f.px.every((c) => c !== CLEAR)).toBe(true);
-    const w = wallBitmap(0.2, [[100, 140]]);
-    expect([w.w, w.h]).toEqual([FLOOR.w * TILE, WALL_TILES * TILE]);
+    const w = wallBitmap(plan, 0.2, [[100, 140]]);
+    expect([w.w, w.h]).toEqual([plan.floor.w * TILE, WALL_TILES * TILE]);
     expect(skyColor(0).top).not.toBe(skyColor(1).top);
   });
 });

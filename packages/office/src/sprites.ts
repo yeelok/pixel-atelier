@@ -6,15 +6,7 @@
  * Grids use one character per pixel; `.` is transparent. Upper-case recolour targets (H hair,
  * S skin, T shirt, P trousers, F folder) are filled per agent or project.
  */
-import {
-  FLOOR,
-  TILE,
-  WALL_TILES,
-  ZONES,
-  partitions,
-  type Furniture,
-  type ZoneId,
-} from './layout.js';
+import { TILE, WALL_TILES, partitions, type Furniture, type Plan, type ZoneId } from './layout.js';
 
 export type Bitmap = { w: number; h: number; px: number[] };
 /** Transparent pixel. */
@@ -1019,8 +1011,8 @@ const MATERIAL: Record<ZoneId | 'hall', Material> = {
   hall: { kind: 'wood', color: 0xd2ad84 },
 };
 
-function zoneAt(x: number, y: number): ZoneId | 'hall' {
-  for (const z of Object.values(ZONES)) {
+function zoneAt(plan: Plan, x: number, y: number): ZoneId | 'hall' {
+  for (const z of Object.values(plan.zones)) {
     const r = z.rect;
     if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return z.id;
   }
@@ -1060,19 +1052,19 @@ function floorPixel(m: Material, x: number, y: number, r: () => number): number 
 }
 
 /** The whole floor: materials per room, glass partitions with doorways, side walls, room names. */
-export function floorBitmap(): Bitmap {
-  const W = FLOOR.w * TILE;
-  const H = FLOOR.h * TILE;
+export function floorBitmap(plan: Plan): Bitmap {
+  const W = plan.floor.w * TILE;
+  const H = plan.floor.h * TILE;
   const b = bitmap(W, H);
   const r = rng(42);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++)
-      setPx(b, x, y, floorPixel(MATERIAL[zoneAt(x / TILE, y / TILE)], x, y, r));
+      setPx(b, x, y, floorPixel(MATERIAL[zoneAt(plan, x / TILE, y / TILE)], x, y, r));
 
   // Glass partitions: a frame line with posts, and a doorway in the middle of each side.
   const glass = 0x6c7f8d;
   const post = 0x3d4a55;
-  for (const w of partitions()) {
+  for (const w of partitions(plan)) {
     const [g0, g1] = w.gap;
     for (let i = 0; i < w.len; i++) {
       if (i >= g0 && i < g1) continue;
@@ -1085,7 +1077,7 @@ export function floorBitmap(): Bitmap {
   }
   // Room names on small plates: on the partition above each room, or at the top edge of the
   // rooms along the window wall. Up there they stay clear of desks and name tags.
-  for (const z of Object.values(ZONES)) {
+  for (const z of Object.values(plan.zones)) {
     const { x, y } = z.rect;
     const label = z.label.toUpperCase();
     const px0 = x * TILE + 6;
@@ -1093,12 +1085,13 @@ export function floorBitmap(): Bitmap {
     const w = textWidth(label) + 4;
     fillRect(b, px0, py0, w, FONT.h + 2, 0x2b2230);
     drawText(b, label, px0 + 2, py0 + 1, shade(MATERIAL[z.id].color, 1.05));
-  } // Side walls and the front edge (with the entrance by reception).
+  }
+  // Side walls and the front edge (with the entrance by reception).
   const wall = 0x5a4e64;
   fillRect(b, 0, 0, 3, H, wall);
   fillRect(b, W - 3, 0, 3, H, wall);
   for (let x = 0; x < W; x++) {
-    const atDoor = Math.abs(x - 3 * TILE) < TILE;
+    const atDoor = Math.abs(x - plan.door.x * TILE) < TILE;
     if (!atDoor) {
       setPx(b, x, H - 1, wall);
       setPx(b, x, H - 2, wall);
@@ -1126,8 +1119,12 @@ export function skyColor(daylightLevel: number): { top: number; bottom: number }
  * buildings increase as it gets dark. `solid` spans (x0, x1 in pixels) are plain wall, for the
  * TV, whiteboard and boards hung there.
  */
-export function wallBitmap(daylightLevel: number, solid: [number, number][] = []): Bitmap {
-  const W = FLOOR.w * TILE;
+export function wallBitmap(
+  plan: Plan,
+  daylightLevel: number,
+  solid: [number, number][] = [],
+): Bitmap {
+  const W = plan.floor.w * TILE;
   const H = WALL_TILES * TILE;
   const b = bitmap(W, H);
   const wall = 0x6b5f78;

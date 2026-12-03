@@ -1,15 +1,13 @@
 import {
-  DOOR,
   FEET,
-  FLOOR,
-  FURNITURE,
-  OWNER_DESK_FOOT,
+  PLANS,
   TILE,
-  ZONES,
   allSeats,
   deskFootprint,
   footprint,
+  ownerDeskFoot,
   partitions,
+  type Plan,
   type Point,
   type Rect,
 } from './layout.js';
@@ -32,23 +30,24 @@ export type Nav = {
   cost: Float32Array;
 };
 
-const COLS = (FLOOR.w * TILE) / CELL;
-const ROWS = (FLOOR.h * TILE) / CELL;
-
-function inZone(x: number, y: number): boolean {
-  return Object.values(ZONES).some(
+function inZone(plan: Plan, x: number, y: number): boolean {
+  return Object.values(plan.zones).some(
     (z) => x >= z.rect.x && x < z.rect.x + z.rect.w && y >= z.rect.y && y < z.rect.y + z.rect.h,
   );
 }
 
-export function buildNav(extra: Rect[] = []): Nav {
+export function buildNav(plan: Plan = PLANS.standard, extra: Rect[] = []): Nav {
+  const COLS = (plan.floor.w * TILE) / CELL;
+  const ROWS = (plan.floor.h * TILE) / CELL;
+  const FLOOR = plan.floor;
+  const DOOR = plan.door;
   const blocked = new Uint8Array(COLS * ROWS);
   const cost = new Float32Array(COLS * ROWS);
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++) {
       const tx = ((c + 0.5) * CELL) / TILE;
       const ty = ((r + 0.5) * CELL) / TILE;
-      cost[r * COLS + c] = inZone(tx, ty) ? 1 : 0.7;
+      cost[r * COLS + c] = inZone(plan, tx, ty) ? 1 : 0.7;
     }
   const block = (x: number, y: number, w: number, h: number) => {
     const c0 = Math.max(0, Math.floor(x / CELL));
@@ -63,7 +62,7 @@ export function buildNav(extra: Rect[] = []): Nav {
   const front = FLOOR.h * TILE - 4;
   block(0, front, DOOR.x * TILE - TILE, 4);
   block(DOOR.x * TILE + TILE, front, FLOOR.w * TILE, 4);
-  for (const w of partitions()) {
+  for (const w of partitions(plan)) {
     // The wall either side of the doorway (2 px thick).
     const [g0, g1] = w.gap;
     if (w.horizontal) {
@@ -74,16 +73,17 @@ export function buildNav(extra: Rect[] = []): Nav {
       block(w.x, w.y + g1, 2, w.len - g1);
     }
   }
-  for (const f of FURNITURE)
+  for (const f of plan.furniture)
     if (f.foot > 0) {
       const r = footprint(f);
       block(r.x, r.y, r.w, r.h);
     }
-  for (const s of allSeats()) {
+  for (const s of allSeats(plan)) {
     const r = deskFootprint(s);
     block(r.x, r.y, r.w, r.h);
   }
-  block(OWNER_DESK_FOOT.x, OWNER_DESK_FOOT.y, OWNER_DESK_FOOT.w, OWNER_DESK_FOOT.h);
+  const od = ownerDeskFoot(plan);
+  block(od.x, od.y, od.w, od.h);
   for (const r of extra) block(r.x, r.y, r.w, r.h);
   return { cols: COLS, rows: ROWS, blocked, cost };
 }
@@ -260,7 +260,14 @@ export function findPath(nav: Nav, from: Point, to: Point): Point[] | null {
     if (b) kept.push(b);
     i = j;
   }
-  const points = kept.slice(0, -1).map(centre);
+  // The goal replaces its cell's centre, unless it lies off the grid (the entrance, past the
+  // front edge): then walk to the edge cell first, so the last stretch can't clip a wall.
+  const offGrid =
+    to.x * TILE < 0 ||
+    to.x * TILE >= nav.cols * CELL ||
+    to.y * TILE + FEET < 0 ||
+    to.y * TILE + FEET >= nav.rows * CELL;
+  const points = (offGrid ? kept : kept.slice(0, -1)).map(centre);
   points.push(to);
   return points;
 }

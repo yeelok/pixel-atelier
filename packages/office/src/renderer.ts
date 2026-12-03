@@ -12,18 +12,15 @@ import {
 
 import { Crowd, type AgentInput, type Moment } from './behavior.js';
 import {
-  DOOR,
   FEET,
-  FLOOR,
-  FURNITURE,
-  OWNER_DESK,
   ROLE_COLOR,
   ROLE_LABEL,
   TILE,
   WALL_TILES,
-  ZONES,
   deskOf,
   folderSlot,
+  planFor,
+  type Plan,
   type Point,
   type ZoneId,
 } from './layout.js';
@@ -82,7 +79,12 @@ export type RendererOptions = {
 
 /** How recently a deploy must have landed for the team to cheer (ms). */
 const CHEER_MS = 3500;
-const WORLD = { w: FLOOR.w * TILE, top: -WALL_TILES * TILE, h: (FLOOR.h + WALL_TILES) * TILE };
+/** The scene in art pixels: the floor, with the window wall above it (negative y). */
+const worldOf = (plan: Plan) => ({
+  w: plan.floor.w * TILE,
+  top: -WALL_TILES * TILE,
+  h: (plan.floor.h + WALL_TILES) * TILE,
+});
 const STATUS_DOT: Record<OfficeAgent['status'], number> = {
   working: 0x51cf66,
   thinking: 0xfcc419,
@@ -92,14 +94,21 @@ const STATUS_DOT: Record<OfficeAgent['status'], number> = {
   on_break: 0xffa94d,
 };
 
+type Span = [number, number];
+
 /** Hung on the window wall, in world pixels: what, where, and the plain-wall span behind it. */
-const WALL = {
-  whiteboard: { x: 14, y: -48, solid: [10, 48] as [number, number] },
-  clock: { x: 121, y: -58, solid: [118, 139] as [number, number] },
-  blueprint: { x: 146, y: -50, solid: [143, 175] as [number, number] },
-  tv: { x: 198, y: -52, w: 40, h: 24, solid: [194, 242] as [number, number] },
-  fame: { x: 288, y: -54, w: 48, h: 30, solid: [284, 340] as [number, number] },
-};
+function hangings(plan: Plan) {
+  const h = plan.wall;
+  const at = (x: number | undefined, y: number, before: number, after: number) =>
+    x === undefined ? null : { x, y, solid: [x - before, x + after] as Span };
+  return {
+    whiteboard: at(h.whiteboard, -48, 4, 34),
+    clock: { x: h.clock, y: -58, solid: [h.clock - 3, h.clock + 18] as Span },
+    blueprint: at(h.blueprint, -50, 3, 29),
+    tv: { x: h.tv, y: -52, w: 40, h: 24, solid: [h.tv - 4, h.tv + 44] as Span },
+    fame: { x: h.fame, y: -54, w: 48, h: 30, solid: [h.fame - 4, h.fame + 52] as Span },
+  };
+}
 
 function toTexture(b: Bitmap): Texture {
   const canvas = document.createElement('canvas');
@@ -204,7 +213,11 @@ export class OfficeRenderer {
   private readonly leds = new Graphics();
   private readonly ciLamp = new Graphics();
   private readonly racks: Point[] = [];
-  private readonly crowd: Crowd;
+  /** The floor plan in use: it follows the shape of the screen (S4-Q47). */
+  private plan: Plan;
+  private crowd: Crowd;
+  /** Folders jump straight to their places after the plan changes. */
+  private snapFolders = false;
   private readonly confetti: { g: Graphics; vx: number; vy: number; life: number }[] = [];
   private readonly seenCelebrations = new Set<string>();
   private selected: OfficeSelection | null = null;
@@ -224,7 +237,17 @@ export class OfficeRenderer {
     private readonly app: Application,
     private readonly opts: RendererOptions,
   ) {
-    this.crowd = new Crowd(undefined, { wander: !opts.reducedMotion });
+    this.plan = planFor(app.screen.width, app.screen.height);
+    this.crowd = this.newCrowd();
+  }
+
+  private newCrowd(): Crowd {
+    return new Crowd(this.plan, undefined, { wander: !this.opts.reducedMotion });
+  }
+
+  /** The floor plan on screen now. */
+  get layout(): Plan {
+    return this.plan;
   }
 
   static async create(el: HTMLElement, opts: RendererOptions = {}): Promise<OfficeRenderer> {
@@ -255,12 +278,13 @@ export class OfficeRenderer {
       const key = `${c.runId}:${String(c.at)}`;
       if (!this.seenCelebrations.has(key)) {
         this.seenCelebrations.add(key);
-        if (Date.now() - c.at < 10_000) this.burst(ZONES.ops.rect);
+        if (Date.now() - c.at < 10_000) this.burst(this.plan.zones.ops.rect);
       }
     }
     const shipped = state.shipped.slice(-3).map((s) => s.title.slice(0, 10).toUpperCase());
     this.fame.set(`fame:${shipped.join('|')}:${String(state.shipped.length)}`, () => {
-      const b = corkBoard(WALL.fame.w, WALL.fame.h);
+      const fame = hangings(this.plan).fame;
+      const b = corkBoard(fame.w, fame.h);
       drawText(b, `SHIPPED ${String(state.shipped.length)}`, 3, 3, 0x2b2230);
       shipped.forEach((t, i) => {
         drawText(b, `*${t}`, 3, 10 + i * 6, 0x7a1f1f);
@@ -280,7 +304,7 @@ export class OfficeRenderer {
 
   /** Quick-jump to a room. */
   focusZone(id: ZoneId): void {
-    const r = ZONES[id].rect;
+    const r = this.plan.zones[id].rect;
     const c = px({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
     const s = Math.max(this.fitScale * 2, 3);
     this.moved = true;
@@ -292,15 +316,16 @@ export class OfficeRenderer {
   }
 
   fit(): void {
-    const s = Math.min(this.app.screen.width / WORLD.w, this.app.screen.height / WORLD.h) * 0.98;
+    const world = worldOf(this.plan);
+    const s = Math.min(this.app.screen.width / world.w, this.app.screen.height / world.h) * 0.98;
     // Whole-number scales keep pixels square; only drop below 2× on small screens.
     const scale = s >= 2 ? Math.floor(s * 2) / 2 : s;
     this.fitScale = scale;
     this.moved = false;
     this.world.scale.set(scale);
     this.world.position.set(
-      Math.round((this.app.screen.width - WORLD.w * scale) / 2),
-      Math.round((this.app.screen.height - WORLD.h * scale) / 2 - WORLD.top * scale),
+      Math.round((this.app.screen.width - world.w * scale) / 2),
+      Math.round((this.app.screen.height - world.h * scale) / 2 - world.top * scale),
     );
   }
 
@@ -371,7 +396,9 @@ export class OfficeRenderer {
     this.app.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.app.renderer.on('resize', () => {
       stage.hitArea = this.app.screen;
-      if (!this.moved) this.fit();
+      const next = planFor(this.app.screen.width, this.app.screen.height, this.plan);
+      if (next !== this.plan) this.relayout(next);
+      else if (!this.moved) this.fit();
     });
     this.app.ticker.add((t) => {
       this.tick(t.deltaMS / 1000);
@@ -387,15 +414,46 @@ export class OfficeRenderer {
     this.world.position.set(sx - wx * s, sy - wy * s);
   }
 
+  /**
+   * Move into another floor plan: clear the room and draw the new one. Everyone is back at
+   * their desk and every folder in its room; nobody walks in through the door again.
+   */
+  private relayout(plan: Plan): void {
+    this.plan = plan;
+    for (const id of [...this.agents.keys()]) this.dropAgent(id);
+    for (const id of [...this.folders.keys()]) this.dropFolder(id);
+    const keep = new Set<Container>([
+      this.wall.sprite,
+      this.clock.sprite,
+      this.tvText.sprite,
+      this.fame.sprite,
+    ]);
+    for (const c of [...this.backdrop.removeChildren(), ...this.actors.removeChildren()])
+      if (!keep.has(c)) c.destroy({ children: true });
+    this.racks.length = 0;
+    this.followId = null;
+    this.crowd = this.newCrowd();
+    this.drawRoom();
+    this.drawFurniture();
+    if (this.state) {
+      this.syncAgents(this.state, false);
+      this.syncFolders(this.state);
+      this.snapFolders = true;
+    }
+    this.fit();
+  }
+
   private drawRoom(): void {
-    const floor = new Sprite(this.tex('floor', floorBitmap));
+    const plan = this.plan;
+    const wallHung = hangings(plan);
+    const floor = new Sprite(this.tex(`floor:${plan.id}`, () => floorBitmap(plan)));
     this.backdrop.addChild(floor);
-    this.wall.sprite.position.set(0, WORLD.top);
+    this.wall.sprite.position.set(0, worldOf(plan).top);
     this.backdrop.addChild(this.wall.sprite);
     // Rugs in your office and the hall lounge.
     for (const [key, w, h, color, at] of [
-      ['rug', 72, 40, 0x9c3d3d, { x: OWNER_DESK.x * TILE, y: OWNER_DESK.y * TILE + 4 }],
-      ['hallRug', 88, 44, 0x3f6b73, { x: 11 * TILE, y: 8.2 * TILE }],
+      ['rug', 72, 40, 0x9c3d3d, { x: plan.ownerDesk.x * TILE, y: plan.ownerDesk.y * TILE + 4 }],
+      ['hallRug', 88, 44, 0x3f6b73, { x: plan.lounge.x * TILE, y: plan.lounge.y * TILE }],
     ] as const) {
       const r = new Sprite(this.tex(key, () => rug(w, h, color)));
       r.anchor.set(0.5);
@@ -408,17 +466,18 @@ export class OfficeRenderer {
       s.position.set(x, y);
       this.backdrop.addChild(s);
     };
-    hang('whiteboard', () => whiteboard(), WALL.whiteboard.x, WALL.whiteboard.y);
-    hang('blueprint', blueprint, WALL.blueprint.x, WALL.blueprint.y);
-    hang('tv', () => tvFrame(WALL.tv.w, WALL.tv.h, 0x0b1d13), WALL.tv.x, WALL.tv.y);
-    this.clock.sprite.position.set(WALL.clock.x + 2, WALL.clock.y + 2);
-    this.tvText.sprite.position.set(WALL.tv.x + WALL.tv.w / 2, WALL.tv.y + WALL.tv.h / 2);
-    this.fame.sprite.position.set(WALL.fame.x, WALL.fame.y);
+    const { whiteboard: wb, blueprint: bp, tv, clock, fame } = wallHung;
+    if (wb) hang('whiteboard', () => whiteboard(), wb.x, wb.y);
+    if (bp) hang('blueprint', blueprint, bp.x, bp.y);
+    hang('tv', () => tvFrame(tv.w, tv.h, 0x0b1d13), tv.x, tv.y);
+    this.clock.sprite.position.set(clock.x + 2, clock.y + 2);
+    this.tvText.sprite.position.set(tv.x + tv.w / 2, tv.y + tv.h / 2);
+    this.fame.sprite.position.set(fame.x, fame.y);
     this.backdrop.addChild(this.clock.sprite, this.tvText.sprite, this.fame.sprite);
   }
 
   private drawFurniture(): void {
-    for (const f of FURNITURE) {
+    for (const f of this.plan.furniture) {
       const key =
         f.kind === 'shelf' ? `shelf${String(f.variant ?? 1)}` : `${f.kind}:${String(f.w)}`;
       this.place(key, () => furnitureBitmap(f), f.at);
@@ -428,8 +487,9 @@ export class OfficeRenderer {
     this.glows.addChild(this.leds, this.ciLamp);
 
     // Your desk, where gate folders land; the chair is yours.
-    const o = px(OWNER_DESK);
-    const ownerChair = this.place('chair', chair, { x: OWNER_DESK.x, y: OWNER_DESK.y - 0.1 });
+    const od = this.plan.ownerDesk;
+    const o = px(od);
+    const ownerChair = this.place('chair', chair, { x: od.x, y: od.y - 0.1 });
     ownerChair.zIndex = o.y - 10;
     const d = new Sprite(this.tex('ownerDesk', () => desk(40, 16, 0x6f4a33)));
     d.anchor.set(0.5, 0);
@@ -448,26 +508,39 @@ export class OfficeRenderer {
 
   // ---------- agents ----------
 
-  private syncAgents(state: OfficeState): void {
-    for (const [id, v] of this.agents) {
-      if (!(id in state.agents)) {
-        for (const s of [v.root, v.desk, v.monitor, v.chair, v.mug, v.steam, v.glow])
-          s.destroy({ children: true });
-        v.tag.destroy();
-        v.bubble.destroy();
-        v.icon.destroy();
-        this.agents.delete(id);
-        this.crowd.remove(id);
-      }
-    }
+  private dropAgent(id: string): void {
+    const v = this.agents.get(id);
+    if (!v) return;
+    for (const s of [v.root, v.desk, v.monitor, v.chair, v.mug, v.steam, v.glow])
+      s.destroy({ children: true });
+    v.tag.destroy();
+    v.bubble.destroy();
+    v.icon.destroy();
+    this.agents.delete(id);
+    this.crowd.remove(id);
+  }
+
+  private dropFolder(id: string): void {
+    const f = this.folders.get(id);
+    if (!f) return;
+    f.sprite.destroy();
+    f.glow.destroy();
+    this.folders.delete(id);
+  }
+
+  /** `arrive`: temp hires walk in from the door (not when the plan changes under them). */
+  private syncAgents(state: OfficeState, arrive = true): void {
+    for (const id of [...this.agents.keys()]) if (!(id in state.agents)) this.dropAgent(id);
     for (const a of Object.values(state.agents)) {
       if (this.agents.has(a.id)) continue;
       const temps = [...this.agents.values()].filter(
         (v) => v.root.label === `temp:${a.role}`,
       ).length;
-      const seat = a.temp ? deskOf(a.role, temps + 1) : deskOf(a.role);
+      const seat = deskOf(this.plan, a.role, a.temp ? temps + 1 : 0);
       // Temp hires come in through the entrance, side by side rather than stacked.
-      const start = a.temp ? { x: DOOR.x - 0.6 + (temps % 3) * 0.6, y: DOOR.y + 0.3 } : seat;
+      const door = this.plan.door;
+      const start =
+        a.temp && arrive ? { x: door.x - 0.6 + (temps % 3) * 0.6, y: door.y + 0.3 } : seat;
       this.agents.set(a.id, this.makeAgent(a, seat));
       this.crowd.add(a.id, seat, start);
     }
@@ -537,19 +610,13 @@ export class OfficeRenderer {
   }
 
   private syncFolders(state: OfficeState): void {
-    for (const [id, f] of this.folders) {
-      if (!(id in state.folders)) {
-        f.sprite.destroy();
-        f.glow.destroy();
-        this.folders.delete(id);
-      }
-    }
+    for (const id of [...this.folders.keys()]) if (!(id in state.folders)) this.dropFolder(id);
     for (const f of Object.values(state.folders)) {
       let v = this.folders.get(f.runId);
       if (!v || v.color !== f.color || v.paused !== f.paused) {
         v?.sprite.destroy();
         v?.glow.destroy();
-        v = this.makeFolder(f, v?.pos ?? folderSlot('reception', 0));
+        v = this.makeFolder(f, v?.pos ?? folderSlot(this.plan, 'reception', 0));
         this.folders.set(f.runId, v);
       }
     }
@@ -607,15 +674,14 @@ export class OfficeRenderer {
 
     // Window wall and clock follow real time (redrawn once a minute).
     const minute = `${String(date.getHours())}:${String(date.getMinutes())}`;
-    this.wall.set(`wall:${minute}`, () =>
-      wallBitmap(light, [
-        WALL.whiteboard.solid,
-        WALL.clock.solid,
-        WALL.blueprint.solid,
-        WALL.tv.solid,
-        WALL.fame.solid,
-      ]),
-    );
+    const plan = this.plan;
+    this.wall.set(`wall:${plan.id}:${minute}`, () => {
+      const h = hangings(plan);
+      const solid = [h.whiteboard, h.clock, h.blueprint, h.tv, h.fame].flatMap((x) =>
+        x ? [x.solid] : [],
+      );
+      return wallBitmap(plan, light, solid);
+    });
     this.clock.set(`clock:${minute}`, () => clockFace(date.getHours(), date.getMinutes()));
 
     // People: the crowd decides where everyone is and what they're doing.
@@ -712,23 +778,27 @@ export class OfficeRenderer {
     // Folders glide to their slot in the current room; gate folders glow on your desk.
     const perZone: Partial<Record<ZoneId, number>> = {};
     let gateIndex = 0;
-    const deskTop = OWNER_DESK.y * TILE + 1;
+    const ownerDesk = plan.ownerDesk;
+    const deskTop = ownerDesk.y * TILE + 1;
+    const snap = this.snapFolders;
+    this.snapFolders = false;
     for (const f of Object.values(state.folders).sort((a, b) => (a.runId < b.runId ? -1 : 1))) {
       const v = this.folders.get(f.runId);
       if (!v) continue;
       let target: Point;
       if (f.atGate) {
-        target = { x: OWNER_DESK.x - 0.7 + (gateIndex % 4) * 0.45, y: deskTop / TILE };
+        target = { x: ownerDesk.x - 0.7 + (gateIndex % 4) * 0.45, y: deskTop / TILE };
         gateIndex++;
       } else {
         const i = (perZone[f.zone] = (perZone[f.zone] ?? -1) + 1);
-        target = folderSlot(f.zone, i);
+        target = folderSlot(plan, f.zone, i);
       }
-      v.pos.x += (target.x - v.pos.x) * Math.min(1, dt * 2.5);
-      v.pos.y += (target.y - v.pos.y) * Math.min(1, dt * 2.5);
+      const k = snap ? 1 : Math.min(1, dt * 2.5);
+      v.pos.x += (target.x - v.pos.x) * k;
+      v.pos.y += (target.y - v.pos.y) * k;
       const p = px(v.pos);
       v.sprite.position.set(Math.round(p.x), Math.round(p.y));
-      v.sprite.zIndex = f.atGate ? OWNER_DESK.y * TILE + 20 : p.y;
+      v.sprite.zIndex = f.atGate ? ownerDesk.y * TILE + 20 : p.y;
       const sel = this.selected?.kind === 'folder' && this.selected.runId === f.runId;
       v.sprite.scale.set(sel ? 1.5 : 1);
       v.glow.position.set(p.x, p.y - 2);
@@ -782,7 +852,7 @@ export class OfficeRenderer {
     // Night falls on the floor; glows and labels stay bright on top of it.
     this.night
       .clear()
-      .rect(0, 0, WORLD.w, FLOOR.h * TILE)
+      .rect(0, 0, plan.floor.w * TILE, plan.floor.h * TILE)
       .fill({ color: 0x0b1030, alpha: dark * 0.32 });
   }
 

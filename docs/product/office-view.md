@@ -26,6 +26,14 @@ The floor plan follows the pipeline, so a job physically moves through the offic
 | **Server room / Ops** | Deploy (FR-007) | Server racks with blinking LEDs, launch button |
 | **Your office (corner)** | Approval gates (FR-008) | Your desk and an in-tray where gate documents land |
 
+**The floor reflows to the screen (S4-Q47).** Every room keeps its size and furniture; only where the rooms sit changes. The office picks the plan closest to the window's shape and switches live when the window is resized (people go back to their desks, folders to their rooms):
+
+| Plan | Floor (tiles) | Shape | Layout |
+|---|---|---|---|
+| Wide | 30 × 12 | ≈ 1.9 : 1 (laptops, monitors) | Product, architecture, engineering, QA and break room along the windows, with a window nook; reception, lounge, your office, review and server room along the front |
+| Standard | 22 × 14 | ≈ 1.2 : 1 (square-ish windows) | The original plan: pipeline rooms along the windows, the break room and lounge in the middle |
+| Tall | 14 × 24 | 1 : 2 (phones) | Two columns of rooms either side of a corridor, with the lounge at the bottom by reception |
+
 **Jobs as objects:** each job is a coloured **folder/ticket card**, one colour per project. When a stage hands off, an agent walks the folder to the next zone. Approval gates appear as a folder landing on *your* desk with a glow and a badge (FR-019).
 
 ## 2. Agents as employees
