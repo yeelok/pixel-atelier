@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { Crowd, type AgentInput } from './behavior.js';
-import { PLANS, deskOf } from './layout.js';
+import { ALL_PLANS, PLANS, deskOf } from './layout.js';
 
 const seat = deskOf(PLANS.standard, 'engineer');
-const plans = Object.values(PLANS);
+const plans = ALL_PLANS.filter((p) =>
+  ['standard', 'standard+s6', 'standard+b4', 'tall'].includes(p.id),
+);
 
 function run(crowd: Crowd, seconds: number, agents: AgentInput[], each?: () => void) {
   for (let t = 0; t < seconds; t += 0.05) {
@@ -69,7 +71,7 @@ describe('Crowd', () => {
     for (const id of ids) c.add(id, deskOf(plan, id));
     const idle = ids.map((id) => ({ id, status: 'idle' as const, location: 'desk' as const }));
     const lines = new Set<string>();
-    run(c, 600, idle, () => {
+    run(c, 1200, idle, () => {
       const spots = ids.map((id) => c.spotOf(id)).filter((s) => s !== null);
       expect(new Set(spots).size).toBe(spots.length);
       for (const id of ids) {

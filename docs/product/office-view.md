@@ -26,13 +26,15 @@ The floor plan follows the pipeline, so a job physically moves through the offic
 | **Server room / Ops** | Deploy (FR-007) | Server racks with blinking LEDs, launch button |
 | **Your office (corner)** | Approval gates (FR-008) | Your desk and an in-tray where gate documents land |
 
-**The floor reflows to the screen (S4-Q47).** Every room keeps its size and furniture; only where the rooms sit changes. The office picks the plan closest to the window's shape and switches live when the window is resized (people go back to their desks, folders to their rooms):
+**The office fills the screen (S4-Q47–Q48).** The plan above is always the heart of the floor, unchanged. When the window is wider or taller than it, the office grows **open-office annexes** around it, and it adjusts live when the window is resized (people go back to their desks, folders to their rooms):
 
-| Plan | Floor (tiles) | Shape | Layout |
-|---|---|---|---|
-| Wide | 30 × 12 | ≈ 1.9 : 1 (laptops, monitors) | Product, architecture, engineering, QA and break room along the windows, with a window nook; reception, lounge, your office, review and server room along the front |
-| Standard | 22 × 14 | ≈ 1.2 : 1 (square-ish windows) | The original plan: pipeline rooms along the windows, the break room and lounge in the middle |
-| Tall | 14 × 24 | 1 : 2 (phones) | Two columns of rooms either side of a corridor, with the lounge at the bottom by reception |
+| Screen | Floor | What fills the space |
+|---|---|---|
+| Wider than ≈ 1.2 : 1 (laptops, monitors, ultrawides) | 22 + 2 × (4 to 16) tiles wide | An annex on each side: rows of desks with background staff, a walkway past doorways from the product corner, reception, QA lab and review desk, and a break corner with a water cooler and a sofa |
+| Taller, down to ≈ 0.9 : 1 (square windows, tablets) | 22 × (14 + 4 or 7) | An annex along the front with rows of desks, kept clear under the doorways and the way to the entrance |
+| Phones | 14 × 24 | The tall plan: the same rooms in two columns either side of a corridor |
+
+Background staff are scenery, not agents. They have no name tag, can't be selected, and never count in the status bar. They work and take breaks on their own seeded rhythm, wandering to the same coffee, sofas and windows as the agents.
 
 **Jobs as objects:** each job is a coloured **folder/ticket card**, one colour per project. When a stage hands off, an agent walks the folder to the next zone. Approval gates appear as a folder landing on *your* desk with a glow and a badge (FR-019).
 

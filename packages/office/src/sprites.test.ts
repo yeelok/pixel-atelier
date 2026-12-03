@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PLANS, TILE, WALL_TILES } from './layout.js';
+import { ALL_PLANS, TILE, WALL_TILES } from './layout.js';
 import {
   CLEAR,
   blueprint,
@@ -132,13 +132,13 @@ describe('sprites', () => {
   });
 
   it('sizes floor furniture the way the layout says', () => {
-    for (const f of Object.values(PLANS).flatMap((p) => p.furniture)) {
+    for (const f of ALL_PLANS.flatMap((p) => p.furniture)) {
       const b = furnitureBitmap(f);
       expect([f.kind, b.w, b.h]).toEqual([f.kind, f.w, f.h]);
     }
   });
 
-  it.each(Object.values(PLANS))('draws the floor and window wall at size ($id plan)', (plan) => {
+  it.each(ALL_PLANS)('draws the floor and window wall at size ($id plan)', (plan) => {
     const f = floorBitmap(plan);
     expect([f.w, f.h]).toEqual([plan.floor.w * TILE, plan.floor.h * TILE]);
     expect(f.px.every((c) => c !== CLEAR)).toBe(true);

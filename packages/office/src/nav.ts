@@ -78,7 +78,7 @@ export function buildNav(plan: Plan = PLANS.standard, extra: Rect[] = []): Nav {
       const r = footprint(f);
       block(r.x, r.y, r.w, r.h);
     }
-  for (const s of allSeats(plan)) {
+  for (const s of [...allSeats(plan), ...plan.staffDesks.map((d) => d.seat)]) {
     const r = deskFootprint(s);
     block(r.x, r.y, r.w, r.h);
   }

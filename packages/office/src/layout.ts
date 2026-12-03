@@ -5,9 +5,10 @@ import type { AgentRole, Stage } from '@pixel-atelier/events';
  * physically moves through the office. Seen from above at a slight angle: the window wall runs
  * along the top, and coordinates are in floor tiles with (0,0) at the top-left of the floor.
  *
- * The office reflows to the window's shape (S4-Q47): every room keeps its size and its
- * furniture, and a `Plan` says where the rooms go. A wide screen gets one long building, a
- * phone a tall one, and anything in between the standard plan.
+ * The office fills the window (S4-Q47, S4-Q48): the standard plan is always the heart of the
+ * floor, and on wider or taller screens it grows open-plan annexes (desks with background
+ * staff, a cooler, a sofa) to the sides or along the front. Phones get a tall plan with the
+ * same rooms in two columns. Every room keeps its size and furniture in every plan.
  */
 export type ZoneId =
   | 'reception'
@@ -188,7 +189,16 @@ export type WallHangings = {
   fame: number;
 };
 
-export type PlanId = 'wide' | 'standard' | 'tall';
+/** `standard`, `tall`, or the standard plan grown by annexes: `standard+s6` (6 tiles each side), `standard+b4` (4 rows along the front). */
+export type PlanId = string;
+
+export type AnnexSide = 'left' | 'right' | 'bottom';
+
+/** Open-plan floor around the designed office. */
+export type Annex = { rect: Rect; side: AnnexSide };
+
+/** A desk in an annex for background staff. Some desks are empty. */
+export type StaffDesk = { id: string; seat: Point; staffed: boolean };
 
 export type Plan = {
   id: PlanId;
@@ -203,6 +213,10 @@ export type Plan = {
   furniture: Furniture[];
   spots: Spot[];
   wall: WallHangings;
+  /** Where the designed office sits on the floor; anything outside it is an annex. */
+  core: Rect;
+  annexes: Annex[];
+  staffDesks: StaffDesk[];
 };
 
 // ---------- room contents, in tiles from each room's top-left ----------
@@ -338,7 +352,95 @@ type PlanSpec = {
   plants: Point[];
   spots: SpotSpec[];
   wall: WallHangings;
+  core: Rect;
+  annexes: Annex[];
 };
+
+/** Seat to seat across a row of staff desks, and row to row (tiles). */
+const DESK_GAP = 2.4;
+const ROW_GAP = 2.6;
+
+/**
+ * Fill an annex: rows of staff desks, with a walkway kept clear by the core's doorways, and a
+ * corner with a water cooler (and a sofa when there is room) for breaks.
+ */
+function annexKit(
+  a: Annex,
+  core: Rect,
+): { furniture: Furniture[]; spots: SpotSpec[]; seats: Point[] } {
+  const r = a.rect;
+  const furniture: Furniture[] = [];
+  const spots: SpotSpec[] = [];
+  const seats: Point[] = [];
+  const tag = `annex-${a.side}`;
+  const cooler = (cx: number, cy: number, dir: 1 | -1) => {
+    furniture.push({ kind: 'cooler', at: { x: cx, y: cy }, w: 8, h: 15, foot: 4 });
+    for (const [i, [dx, dy]] of (
+      [
+        [0.7, 0.2],
+        [-0.4, 0.7],
+      ] as const
+    ).entries()) {
+      spots.push({
+        ...stand(`${tag}-cooler-${String(i + 1)}`, cx + dx * dir, cy + dy, [8, 16], 8, {
+          group: `${tag}-cooler`,
+          breakSpot: true,
+        }),
+        pose: 'drink',
+        facing: 'front',
+      });
+    }
+  };
+  if (a.side === 'bottom') {
+    // Rows along the front, leaving clear the way from each doorway above (reception's leads
+    // to the entrance).
+    const clear = [
+      [1.8, 4.2],
+      [9, 11],
+      [18.5, 20.5],
+    ].map(([x0 = 0, x1 = 0]) => [core.x + x0, core.x + x1] as const);
+    for (let y = r.y + 1.7; y + 1.3 <= r.y + r.h - 0.5; y += ROW_GAP) {
+      let x = r.x + 1.2;
+      while (x <= r.x + r.w - 1.2) {
+        const blocked = clear.some(([x0, x1]) => x + 0.85 > x0 && x - 0.85 < x1);
+        if (blocked) x += 0.2;
+        else {
+          seats.push({ x, y });
+          x += DESK_GAP;
+        }
+      }
+    }
+    furniture.push(plant(r.x + 0.6, r.y + r.h - 0.3), plant(r.x + r.w - 0.6, r.y + r.h - 0.3));
+    cooler(r.x + r.w - 1, r.y + 1.1, -1);
+    return { furniture, spots, seats };
+  }
+  // Side annexes: a walkway down the side facing the core (its doorways open onto it).
+  const outer = a.side === 'left' ? r.x : r.x + r.w;
+  const inward = a.side === 'left' ? 1 : -1;
+  const lo = r.x + (a.side === 'right' ? 1.3 : 0.4) + 0.75;
+  const hi = r.x + r.w - (a.side === 'left' ? 1.3 : 0.4) - 0.75;
+  const cols = hi >= lo ? Math.floor((hi - lo) / DESK_GAP) + 1 : 0;
+  const first = (lo + hi) / 2 - ((cols - 1) * DESK_GAP) / 2;
+  for (let y = r.y + 1.8; y + 1.3 <= r.y + r.h - 2.4; y += ROW_GAP)
+    for (let k = 0; k < cols; k++) seats.push({ x: first + k * DESK_GAP, y });
+  const walkway = a.side === 'left' ? r.x + r.w - 0.65 : r.x + 0.65;
+  spots.push({ ...stand(`${tag}-window`, walkway, 0.75, [8, 15], 5), window: true });
+  // The break corner at the bottom: a cooler by the outer wall, a sofa beside it, a plant.
+  const by = r.y + r.h;
+  cooler(outer + 0.9 * inward, by - 0.9, inward);
+  if (r.w >= 6) {
+    const sx = outer + 3.2 * inward;
+    furniture.push({ kind: 'sofa', at: { x: sx, y: by - 1.1 }, w: 40, h: 16, foot: 8 });
+    [-0.8, 0, 0.8].forEach((dx, i) => {
+      spots.push({
+        ...seat(`${tag}-sofa-${String(i + 1)}`, sx + dx, by - 1.25, `${tag}-sofa`, [20, 40]),
+        zBias: 4,
+      });
+    });
+  }
+  furniture.push(plant(walkway, by - 0.3));
+  return { furniture, spots, seats };
+}
 
 function makePlan(p: PlanSpec): Plan {
   const zones = Object.fromEntries(
@@ -378,6 +480,20 @@ function makePlan(p: PlanSpec): Plan {
     const k = keep(s, { x: 0, y: 0 });
     if (k) spots.push(k);
   }
+  const staffDesks: StaffDesk[] = [];
+  for (const a of p.annexes) {
+    const kit = annexKit(a, p.core);
+    furniture.push(...kit.furniture);
+    for (const s of kit.spots) {
+      const k = keep(s, { x: 0, y: 0 });
+      if (k) spots.push(k);
+    }
+    for (const seat of kit.seats) {
+      const i = staffDesks.length;
+      // About four in five desks have someone at them.
+      staffDesks.push({ id: `staff-${String(i)}`, seat, staffed: (i * 7 + 3) % 5 !== 0 });
+    }
+  }
   return {
     id: p.id,
     floor: p.floor,
@@ -388,6 +504,47 @@ function makePlan(p: PlanSpec): Plan {
     furniture,
     spots,
     wall: p.wall,
+    core: p.core,
+    annexes: p.annexes,
+    staffDesks,
+  };
+}
+
+/** The standard plan moved right by `side` tiles, with annexes either side or along the front. */
+function grow(base: PlanSpec, side: number, bottom: number): PlanSpec {
+  const shift = (q: Point): Point => ({ x: q.x + side, y: q.y });
+  const core: Rect = { x: side, y: 0, w: base.floor.w, h: base.floor.h };
+  const annexes: Annex[] = [];
+  if (side > 0)
+    annexes.push(
+      { rect: { x: 0, y: 0, w: side, h: core.h }, side: 'left' },
+      { rect: { x: core.x + core.w, y: 0, w: side, h: core.h }, side: 'right' },
+    );
+  if (bottom > 0)
+    annexes.push({ rect: { x: core.x, y: core.h, w: core.w, h: bottom }, side: 'bottom' });
+  const px = side * TILE;
+  const w = base.wall;
+  return {
+    ...base,
+    id: `${base.id}+${side > 0 ? `s${String(side)}` : `b${String(bottom)}`}`,
+    floor: { w: base.floor.w + 2 * side, h: base.floor.h + bottom },
+    rooms: Object.fromEntries(Object.entries(base.rooms).map(([k, v]) => [k, shift(v)])) as Record<
+      ZoneId,
+      Point
+    >,
+    doorX: base.doorX + side,
+    lounge: shift(base.lounge),
+    plants: base.plants.map(shift),
+    spots: base.spots.map((sp) => ({ ...sp, feet: shift(sp.feet) })),
+    wall: {
+      clock: w.clock + px,
+      tv: w.tv + px,
+      fame: w.fame + px,
+      ...(w.whiteboard === undefined ? {} : { whiteboard: w.whiteboard + px }),
+      ...(w.blueprint === undefined ? {} : { blueprint: w.blueprint + px }),
+    },
+    core,
+    annexes,
   };
 }
 
@@ -400,64 +557,42 @@ const hallSpot = (x: number, y: number): SpotSpec => ({
   facing: 'front',
 });
 
+const STANDARD: PlanSpec = {
+  id: 'standard',
+  floor: { w: 22, h: 14 },
+  rooms: {
+    product: { x: 0, y: 0 },
+    architecture: { x: 6, y: 0 },
+    engineering: { x: 11, y: 0 },
+    qa: { x: 17, y: 0 },
+    break: { x: 0, y: 5 },
+    review: { x: 17, y: 6 },
+    reception: { x: 0, y: 10 },
+    owner: { x: 7, y: 10 },
+    ops: { x: 17, y: 10 },
+  },
+  doorX: 3,
+  lounge: { x: 11, y: 8.2 },
+  plants: [
+    { x: 6.5, y: 6.9 },
+    { x: 16.4, y: 9.7 },
+  ],
+  spots: [...hallPair({ x: 7.5, y: 9.4 }, { x: 8.4, y: 9.6 }), hallSpot(14.6, 5.9)],
+  wall: { whiteboard: 14, clock: 121, blueprint: 146, tv: 198, fame: 288 },
+  core: { x: 0, y: 0, w: 22, h: 14 },
+  annexes: [],
+};
+
+/** Annex widths each side (tiles) and front rows the standard plan can grow by. */
+const SIDE_STEPS = [4, 6, 8, 10, 12, 14, 16];
+const FRONT_STEPS = [4, 7];
+
 /**
- * The three plans. Aspect ratios (floor plus window wall): wide 30×16 ≈ 1.9, standard 22×18
- * ≈ 1.2, tall 14×28 = 0.5.
+ * The designed plans. Aspect ratios (floor plus window wall): standard 22×18 ≈ 1.2, tall
+ * 14×28 = 0.5.
  */
-export const PLANS: Record<PlanId, Plan> = {
-  // One long building: the pipeline rooms along the windows, a window nook between QA and the
-  // break room, and the lounge by the entrance.
-  wide: makePlan({
-    id: 'wide',
-    floor: { w: 30, h: 12 },
-    rooms: {
-      product: { x: 0, y: 0 },
-      architecture: { x: 6, y: 0 },
-      engineering: { x: 11, y: 0 },
-      qa: { x: 17, y: 0 },
-      break: { x: 25, y: 0 },
-      reception: { x: 0, y: 8 },
-      owner: { x: 12, y: 8 },
-      review: { x: 20, y: 8 },
-      ops: { x: 25, y: 8 },
-    },
-    doorX: 3,
-    lounge: { x: 9, y: 9.7 },
-    plants: [
-      { x: 24.4, y: 1.3 },
-      { x: 18.9, y: 11.6 },
-      { x: 0.6, y: 7.4 },
-    ],
-    spots: [
-      ...hallPair({ x: 19.4, y: 7.3 }, { x: 20.3, y: 7.5 }),
-      hallSpot(8.5, 6.6),
-      stand('window-nook', 23.5, 0.75, [8, 15], 6, { window: true }),
-    ],
-    wall: { whiteboard: 14, clock: 121, blueprint: 146, tv: 220, fame: 392 },
-  }),
-  standard: makePlan({
-    id: 'standard',
-    floor: { w: 22, h: 14 },
-    rooms: {
-      product: { x: 0, y: 0 },
-      architecture: { x: 6, y: 0 },
-      engineering: { x: 11, y: 0 },
-      qa: { x: 17, y: 0 },
-      break: { x: 0, y: 5 },
-      review: { x: 17, y: 6 },
-      reception: { x: 0, y: 10 },
-      owner: { x: 7, y: 10 },
-      ops: { x: 17, y: 10 },
-    },
-    doorX: 3,
-    lounge: { x: 11, y: 8.2 },
-    plants: [
-      { x: 6.5, y: 6.9 },
-      { x: 16.4, y: 9.7 },
-    ],
-    spots: [...hallPair({ x: 7.5, y: 9.4 }, { x: 8.4, y: 9.6 }), hallSpot(14.6, 5.9)],
-    wall: { whiteboard: 14, clock: 121, blueprint: 146, tv: 198, fame: 288 },
-  }),
+export const PLANS = {
+  standard: makePlan(STANDARD),
   // Two columns of rooms either side of a corridor, the lounge at the bottom right.
   tall: makePlan({
     id: 'tall',
@@ -485,8 +620,21 @@ export const PLANS: Record<PlanId, Plan> = {
       stand('window-hall', 7.4, 0.75, [8, 15], 6, { window: true }),
     ],
     wall: { clock: 10, tv: 40, blueprint: 104, fame: 166 },
+    core: { x: 0, y: 0, w: 14, h: 24 },
+    annexes: [],
   }),
 };
+
+/**
+ * Every plan the office can show: the standard plan, grown sideways (up to 3 : 1) or along the
+ * front (down to about 0.9 : 1), and the tall plan for phones.
+ */
+export const ALL_PLANS: readonly Plan[] = [
+  PLANS.standard,
+  ...SIDE_STEPS.map((n) => makePlan(grow(STANDARD, n, 0))),
+  ...FRONT_STEPS.map((n) => makePlan(grow(STANDARD, 0, n))),
+  PLANS.tall,
+];
 
 /** Width over height of a plan, including the window wall above the floor. */
 export function planAspect(plan: Plan): number {
@@ -502,8 +650,8 @@ export function planFor(width: number, height: number, current?: Plan): Plan {
   const aspect = width / Math.max(1, height);
   const off = (p: Plan) => Math.abs(Math.log(aspect / planAspect(p)));
   let best = PLANS.standard;
-  for (const p of Object.values(PLANS)) if (off(p) < off(best)) best = p;
-  if (current && off(current) - off(best) < 0.08) return current;
+  for (const p of ALL_PLANS) if (off(p) < off(best)) best = p;
+  if (current && off(current) - off(best) < 0.04) return current;
   return best;
 }
 
@@ -548,19 +696,39 @@ export type Wall = {
   gap: [number, number];
 };
 
-/** Glass partitions along every room edge that isn't the outer wall, each with a doorway. */
+/**
+ * Rooms on the edge of the standard plan with a doorway into the annex beside them. The rest
+ * keep a solid wall there, so furniture placed against the old outer wall stays clear.
+ */
+const ANNEX_DOORS: Record<AnnexSide, readonly ZoneId[] | 'all'> = {
+  left: ['product', 'reception'],
+  right: ['qa', 'review'],
+  bottom: 'all',
+};
+
+/**
+ * Glass partitions along every room edge that isn't the outer wall. Each has a doorway, except
+ * edges facing an annex from rooms not listed in `ANNEX_DOORS` (gap `[0, 0]`).
+ */
 export function partitions(plan: Plan): Wall[] {
   const walls: Wall[] = [];
-  const edge = (x: number, y: number, len: number, horizontal: boolean) => {
+  const edge = (x: number, y: number, len: number, horizontal: boolean, open = true) => {
     const start = Math.floor(len / 2 - DOORWAY / 2);
-    walls.push({ x, y, len, horizontal, gap: [start, start + DOORWAY] });
+    walls.push({ x, y, len, horizontal, gap: open ? [start, start + DOORWAY] : [0, 0] });
+  };
+  const c = plan.core;
+  const door = (side: AnnexSide, id: ZoneId) => {
+    const d = ANNEX_DOORS[side];
+    return d === 'all' || d.includes(id);
   };
   for (const z of Object.values(plan.zones)) {
     const { x, y, w, h } = z.rect;
     if (y > 0) edge(x * TILE, y * TILE, w * TILE, true);
-    if (y + h < plan.floor.h) edge(x * TILE, (y + h) * TILE - 2, w * TILE, true);
-    if (x > 0) edge(x * TILE, y * TILE, h * TILE, false);
-    if (x + w < plan.floor.w) edge((x + w) * TILE - 2, y * TILE, h * TILE, false);
+    if (y + h < plan.floor.h)
+      edge(x * TILE, (y + h) * TILE - 2, w * TILE, true, y + h < c.y + c.h || door('bottom', z.id));
+    if (x > 0) edge(x * TILE, y * TILE, h * TILE, false, x > c.x || door('left', z.id));
+    if (x + w < plan.floor.w)
+      edge((x + w) * TILE - 2, y * TILE, h * TILE, false, x + w < c.x + c.w || door('right', z.id));
   }
   return walls;
 }

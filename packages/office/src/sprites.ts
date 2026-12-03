@@ -998,7 +998,7 @@ export function icon(ch: string, bg: number): Bitmap {
 
 type Material = { kind: 'wood' | 'carpet' | 'tile' | 'metal'; color: number };
 
-const MATERIAL: Record<ZoneId | 'hall', Material> = {
+const MATERIAL: Record<ZoneId | 'hall' | 'annex', Material> = {
   product: { kind: 'wood', color: 0xc99b6d },
   architecture: { kind: 'carpet', color: 0x8fa9c9 },
   engineering: { kind: 'carpet', color: 0xb9a88f },
@@ -1009,9 +1009,13 @@ const MATERIAL: Record<ZoneId | 'hall', Material> = {
   owner: { kind: 'wood', color: 0x8f6447 },
   ops: { kind: 'metal', color: 0x8d99a6 },
   hall: { kind: 'wood', color: 0xd2ad84 },
+  annex: { kind: 'carpet', color: 0x9fae9c },
 };
 
-function zoneAt(plan: Plan, x: number, y: number): ZoneId | 'hall' {
+function zoneAt(plan: Plan, x: number, y: number): ZoneId | 'hall' | 'annex' {
+  const inside = (r: { x: number; y: number; w: number; h: number }) =>
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  if (plan.annexes.some((a) => inside(a.rect))) return 'annex';
   for (const z of Object.values(plan.zones)) {
     const r = z.rect;
     if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return z.id;
@@ -1077,7 +1081,11 @@ export function floorBitmap(plan: Plan): Bitmap {
   }
   // Room names on small plates: on the partition above each room, or at the top edge of the
   // rooms along the window wall. Up there they stay clear of desks and name tags.
-  for (const z of Object.values(plan.zones)) {
+  const plates = [
+    ...Object.values(plan.zones).map((z) => ({ rect: z.rect, label: z.label, id: z.id })),
+    ...plan.annexes.map((a) => ({ rect: a.rect, label: 'Open office', id: 'annex' as const })),
+  ];
+  for (const z of plates) {
     const { x, y } = z.rect;
     const label = z.label.toUpperCase();
     const px0 = x * TILE + 6;

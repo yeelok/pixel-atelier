@@ -2,6 +2,7 @@ import { createEvent, type AgentDto, type FactoryEvent, type RunDto } from '@pix
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALL_PLANS,
   PLANS,
   breakSpot,
   deskOf,
@@ -254,73 +255,90 @@ describe('layout', () => {
     expect(zoneOfStage('paused', 'review')).toBe('review');
   });
 
-  it.each(Object.values(PLANS))(
-    'places desks, spots and folders in their rooms ($id plan)',
-    (plan) => {
-      const inside = (p: { x: number; y: number }, z: ZoneId) => {
-        const r = plan.zones[z].rect;
-        return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
-      };
-      expect(inside(deskOf(plan, 'qa'), 'qa')).toBe(true);
-      const room = {
-        pm: 'product',
-        architect: 'architecture',
-        engineer: 'engineering',
-        qa: 'qa',
-        reviewer: 'review',
-        devops: 'ops',
-      } as const;
-      for (const role of Object.keys(room) as (keyof typeof room)[]) {
-        const r = plan.zones[room[role]].rect;
-        // The core desk plus three temp hires per role fit in every room.
-        const seats = [0, 1, 2, 3].map((i) => deskOf(plan, role, i));
-        for (const [i, a] of seats.entries()) {
-          // A desk is 1.5 tiles wide and stays inside its room.
-          expect(a.x - 0.75).toBeGreaterThanOrEqual(r.x);
-          expect(a.x + 0.75).toBeLessThanOrEqual(r.x + r.w);
-          expect(inside(a, room[role])).toBe(true);
-          for (const b of seats.slice(i + 1))
-            expect(Math.abs(a.x - b.x) >= 1.5 || Math.abs(a.y - b.y) >= 1.2).toBe(true);
-        }
+  it.each(ALL_PLANS)('places desks, spots and folders in their rooms ($id plan)', (plan) => {
+    const inside = (p: { x: number; y: number }, z: ZoneId) => {
+      const r = plan.zones[z].rect;
+      return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+    };
+    expect(inside(deskOf(plan, 'qa'), 'qa')).toBe(true);
+    const room = {
+      pm: 'product',
+      architect: 'architecture',
+      engineer: 'engineering',
+      qa: 'qa',
+      reviewer: 'review',
+      devops: 'ops',
+    } as const;
+    for (const role of Object.keys(room) as (keyof typeof room)[]) {
+      const r = plan.zones[room[role]].rect;
+      // The core desk plus three temp hires per role fit in every room.
+      const seats = [0, 1, 2, 3].map((i) => deskOf(plan, role, i));
+      for (const [i, a] of seats.entries()) {
+        // A desk is 1.5 tiles wide and stays inside its room.
+        expect(a.x - 0.75).toBeGreaterThanOrEqual(r.x);
+        expect(a.x + 0.75).toBeLessThanOrEqual(r.x + r.w);
+        expect(inside(a, room[role])).toBe(true);
+        for (const b of seats.slice(i + 1))
+          expect(Math.abs(a.x - b.x) >= 1.5 || Math.abs(a.y - b.y) >= 1.2).toBe(true);
       }
-      for (let i = 0; i < 6; i++) expect(inside(breakSpot(plan, i), 'break')).toBe(true);
-      for (let i = 0; i < 8; i++)
-        expect(inside(folderSlot(plan, 'reception', i), 'reception')).toBe(true);
-      expect(toWorld({ x: 1, y: 2 })).toEqual({ x: 16, y: 32 });
-    },
-  );
+    }
+    for (let i = 0; i < 6; i++) expect(inside(breakSpot(plan, i), 'break')).toBe(true);
+    for (let i = 0; i < 8; i++)
+      expect(inside(folderSlot(plan, 'reception', i), 'reception')).toBe(true);
+    expect(toWorld({ x: 1, y: 2 })).toEqual({ x: 16, y: 32 });
+  });
 
-  it.each(Object.values(PLANS))(
-    'fits every room on the floor without overlaps ($id plan)',
-    (plan) => {
-      const rooms = Object.values(plan.zones).map((z) => z.rect);
-      for (const [i, a] of rooms.entries()) {
-        expect(a.x >= 0 && a.y >= 0).toBe(true);
-        expect(a.x + a.w <= plan.floor.w && a.y + a.h <= plan.floor.h).toBe(true);
-        for (const b of rooms.slice(i + 1)) {
-          const apart =
-            a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-          expect(apart).toBe(true);
-        }
+  it.each(ALL_PLANS)('fits every room on the floor without overlaps ($id plan)', (plan) => {
+    const rooms = Object.values(plan.zones).map((z) => z.rect);
+    for (const [i, a] of rooms.entries()) {
+      expect(a.x >= 0 && a.y >= 0).toBe(true);
+      expect(a.x + a.w <= plan.floor.w && a.y + a.h <= plan.floor.h).toBe(true);
+      for (const b of rooms.slice(i + 1)) {
+        const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+        expect(apart).toBe(true);
       }
-      // The entrance opens from reception, and your desk is in your office.
-      const rec = plan.zones.reception.rect;
-      expect(rec.y + rec.h).toBe(plan.floor.h);
-      expect(plan.door.x > rec.x && plan.door.x < rec.x + rec.w).toBe(true);
-      expect(inside(plan.ownerDesk, plan.zones.owner.rect)).toBe(true);
-    },
-  );
+    }
+    // The entrance is on the front edge below reception, and your desk is in your office.
+    const rec = plan.zones.reception.rect;
+    expect(plan.door.y).toBe(plan.floor.h);
+    expect(plan.door.x > rec.x && plan.door.x < rec.x + rec.w).toBe(true);
+    expect(inside(plan.ownerDesk, plan.zones.owner.rect)).toBe(true);
+  });
 
   it('picks the plan that matches the screen shape', () => {
-    expect(planFor(1920, 1040).id).toBe('wide');
-    expect(planFor(1280, 680).id).toBe('wide');
+    expect(planFor(1920, 1040).id).toBe('standard+s6');
+    expect(planFor(1280, 680).id).toBe('standard+s6');
+    expect(planFor(3440, 1380).id).toBe('standard+s12');
     expect(planFor(1100, 900).id).toBe('standard');
+    expect(planFor(1000, 960).id).toBe('standard+b4');
     expect(planFor(390, 760).id).toBe('tall');
     // Near a boundary the current plan stays until another is clearly better.
-    const edge = 1.51 * 900;
-    const from = planFor(edge, 900);
-    expect(planFor(edge + 20, 900, from).id).toBe(from.id);
+    const from = planFor(1.77 * 900, 900);
+    expect(planFor(1.77 * 900 + 15, 900, from).id).toBe(from.id);
   });
+
+  it.each(ALL_PLANS.filter((p) => p.annexes.length > 0))(
+    'grows the standard office without changing it ($id plan)',
+    (plan) => {
+      const base = PLANS.standard;
+      const { x: dx, y: dy } = plan.core;
+      for (const [id, z] of Object.entries(base.zones)) {
+        const r = plan.zones[id as ZoneId].rect;
+        expect([r.x - dx, r.y - dy, r.w, r.h]).toEqual([z.rect.x, z.rect.y, z.rect.w, z.rect.h]);
+      }
+      expect(plan.ownerDesk).toEqual({ x: base.ownerDesk.x + dx, y: base.ownerDesk.y + dy });
+      // Annexes are filled: staff desks inside them, apart, and most of them staffed.
+      expect(plan.staffDesks.length).toBeGreaterThan(0);
+      const desks = plan.staffDesks.map((d) => d.seat);
+      for (const [k, a] of desks.entries()) {
+        expect(plan.annexes.some((x) => inside(a, x.rect))).toBe(true);
+        for (const b of desks.slice(k + 1))
+          expect(Math.abs(a.x - b.x) >= 1.5 || Math.abs(a.y - b.y) >= 1.2).toBe(true);
+      }
+      const staffed = plan.staffDesks.filter((d) => d.staffed).length;
+      expect(staffed / plan.staffDesks.length).toBeGreaterThan(0.6);
+    },
+  );
 });
 
 describe('clock and light', () => {

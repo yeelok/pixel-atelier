@@ -38,7 +38,7 @@ Each links to an ADR or doc where it matters. Review these first.
 - **[ADR-0006](adr/0006-office-renderer.md)** (Proposed): the office uses PixiJS 8 directly, not `@pixi/react` as ADR-0003 said. Office state is a pure reducer over events, so it is unit-tested and replayed from recorded events. All art is data in `sprites.ts`. Sound is off by default.
 - The office shows one shared floor with colour-coded folders per project (not one floor per project).
 - Office home (FR-023): panels and the run drawer live in the URL (`?panel=inbox`, `?run=ID`), so the header bell, links and the back button work. Shortcuts use single keys and are ignored while typing.
-- The office has three floor plans (wide, standard, tall) built from the same rooms; the renderer switches plan when the window's shape changes (S4-Q47). Switching puts everyone back at their desk rather than animating the move.
+- The office keeps the standard floor plan and grows open-office annexes to fill wider or taller windows; phones get a tall plan (S4-Q47–Q48). Switching puts everyone back at their desk rather than animating the move. Background staff in the annexes are renderer-only scenery, never factory agents.
 - Idle agents wander only while idle and never with reduced motion. Spots hold one person each. Small talk is a fixed list of our own lines.
 - The Playwright suite runs the **built** orchestrator (fake agents, local sandbox, fresh PGlite) and web app. It is kept out of `pnpm check` (needs a browser, adds builds) and runs as its own `e2e` job in CI.
 - Pinned `pg-boss` to **12.40.0** instead of 12.40.1: pnpm's minimum-release-age policy rejected the 2-day-old release, and I chose not to add a policy exception.
@@ -51,7 +51,7 @@ Each links to an ADR or doc where it matters. Review these first.
 
 ## Log
 
-- 2026-12-03: The office floor plan reflows to the window (S4-Q47): wide 30×12, standard 22×14 and tall 14×24, chosen by the screen's shape and switched live on resize. Routes, spots and desks are tested in every plan.
+- 2026-12-03: The office fills the window (S4-Q47–Q48). The standard plan stays as it is and grows open-office annexes (up to 48 staff desks on an ultrawide) at the sides or along the front; phones get a tall plan. It switches live on resize. Routes, spots and desks are tested in the grown plans.
 
 - 2026-12-03: Office as the home page, with bigger, livelier people (S4-Q41–Q45).
   - `/` is the office, full screen with no header (S4-Q46). A bottom bar shows status and the latest message, and opens every dashboard feature as a panel (N, R, I, A, T, G, ?, M, F keys). Runs open in a drawer. The list view is `/dashboard`.

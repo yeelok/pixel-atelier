@@ -1,10 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { FEET, PLANS, TILE, allSeats, breakSpot, deskOf, type Plan, type Point } from './layout.js';
+import {
+  ALL_PLANS,
+  FEET,
+  PLANS,
+  TILE,
+  allSeats,
+  breakSpot,
+  deskOf,
+  type Plan,
+  type Point,
+} from './layout.js';
 import { CELL, buildNav, findPath, walkable, type Nav } from './nav.js';
 
 const nav = buildNav(PLANS.standard);
-const plans = Object.values(PLANS);
+// Routing every desk to every spot is slow on big floors: check the shapes that differ.
+const plans = ['standard', 'standard+s6', 'standard+s16', 'standard+b7', 'tall'].map((id) => {
+  const p = ALL_PLANS.find((q) => q.id === id);
+  if (!p) throw new Error(`no plan ${id}`);
+  return p;
+});
 const toPos = (feet: Point): Point => ({ x: feet.x, y: feet.y - FEET / TILE });
 
 /** Every short step along a route stays on walkable floor (start and goal excepted). */
@@ -46,7 +61,7 @@ describe('nav', () => {
       breakSpot(plan, 4),
       plan.door,
     ];
-    for (const seat of allSeats(plan))
+    for (const seat of [...allSeats(plan), ...plan.staffDesks.map((d) => d.seat)])
       for (const goal of goals) {
         const route = findPath(grid, seat, goal);
         const what = `${plan.id}: ${JSON.stringify(seat)} → ${JSON.stringify(goal)}`;
@@ -65,7 +80,7 @@ describe('nav', () => {
     expect(walksClear(from, route)).toBe(true);
   });
 
-  it.each(plans)('keeps every spot on reachable floor ($id plan)', (plan: Plan) => {
+  it.each(ALL_PLANS)('keeps every spot on reachable floor ($id plan)', (plan: Plan) => {
     const grid = buildNav(plan);
     for (const s of plan.spots) {
       expect(findPath(grid, toPos(s.feet), plan.door), `${plan.id}: ${s.id}`).not.toBeNull();
