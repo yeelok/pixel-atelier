@@ -31,7 +31,7 @@ The floor plan follows the pipeline, so a job physically moves through the offic
 | Screen | Example floor | What fills the space |
 |---|---|---|
 | 1920 × 1040 | 34 × 14 tiles at 3.5× | Rooms a little wider, a few staff desks, sofas where there is room |
-| 2000 × 950 | 41 × 15 at 3× | About 10 staff desks, sofas in reception and the hall |
+| 2000 × 1006 (the base layout) | 41 × 16 at 3× | About 23 staff desks, a game corner and ping-pong in the hall, TVs in the break room and your office, an aquarium in reception |
 | 3440 × 1380 (ultrawide) | 53 × 17 at 4× | About 50 staff desks, sofa corners either side of the lounge, a sofa in most rooms |
 | Square windows, tablets | about 25 × 20 | Taller rooms with more rows of desks |
 | Phones (narrower than 0.65 : 1) | 14 × 24 | The tall plan: the same rooms in two columns either side of a corridor |
@@ -47,7 +47,9 @@ Furniture keeps its place in its room: things by a wall stay against that wall, 
 | Your office | A TV, armchairs, a trophy case and shelves (your desk keeps to the left wall) |
 | Hall, either side of the lounge | A game corner, ping-pong, arcade machines, foosball, a drinks machine, an aquarium, then sofa corners |
 
-What fits depends on the window. At 2000 × 950 the hall gets a game corner and ping-pong, the break room and your office a TV, and reception an aquarium; an ultrawide gets nearly everything.
+What fits depends on the window. At 2000 × 1006 the hall gets a game corner and ping-pong, the break room and your office a TV, your office armchairs, and reception an aquarium; an ultrawide gets nearly everything. Every TV plays a short looping game (a runner hops a slime and grabs a star as the hills scroll); TVs are at different points in the loop, and show a still frame with reduced motion.
+
+**A steady layout (S4-Q52).** The layout at 2000 × 1006 is the base. A smaller window shows only the base objects that still fit; a bigger one shows the base plus more. So shrinking the window only ever takes things away and growing it only ever adds them: nothing pops in while you shrink or vanishes while you grow. Rooms never get smaller as the window grows, things keep to their wall (or the middle of the room, or their share of the hall), and staff desks keep who sits at them. A smaller window can look emptier than before, since each object must fit at that size and every bigger one. A window change that crosses a zoom step (people drawn bigger or smaller) can still change the floor size the other way.
 
 Background staff are scenery, not agents. They have no name tag, can't be selected, and never count in the status bar. They work and take breaks on their own seeded rhythm, wandering to the same coffee, sofas and windows as the agents.
 

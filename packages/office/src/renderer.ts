@@ -37,6 +37,9 @@ import {
   floorBitmap,
   folder,
   furnitureBitmap,
+  gameScreen,
+  GAME_FPS,
+  GAME_FRAMES,
   icon,
   hash,
   lookFor,
@@ -46,6 +49,7 @@ import {
   person,
   rug,
   textBitmap,
+  TV_SCREEN,
   tvFrame,
   wallBitmap,
   whiteboard,
@@ -232,6 +236,8 @@ export class OfficeRenderer {
   private readonly leds = new Graphics();
   private readonly ciLamp = new Graphics();
   private readonly racks: Point[] = [];
+  /** The game playing on each TV, and where in its loop each one is. */
+  private readonly screens: { s: Sprite; phase: number }[] = [];
   /** The floor plan in use: it follows the shape of the screen (S4-Q47). */
   private plan: Plan;
   private crowd: Crowd;
@@ -454,6 +460,7 @@ export class OfficeRenderer {
     for (const c of [...this.backdrop.removeChildren(), ...this.actors.removeChildren()])
       if (!keep.has(c)) c.destroy({ children: true });
     this.racks.length = 0;
+    this.screens.length = 0;
     this.followId = null;
     this.crowd = this.newCrowd();
     this.drawRoom();
@@ -507,13 +514,14 @@ export class OfficeRenderer {
           ? `shelf${String(f.variant ?? 1)}`
           : `${f.kind}:${String(f.w)}:${String(f.variant ?? 0)}`;
       // Rugs lie on the floor, under everyone.
-      this.place(
+      const tv = this.place(
         key,
         () => furnitureBitmap(f),
         f.at,
         f.kind === 'rug' ? this.backdrop : this.actors,
       );
       if (f.kind === 'rack') this.racks.push(px(f.at));
+      if (f.kind === 'tv') this.addScreen(tv);
       if (f.kind === 'bench') this.ciLamp.position.set(f.at.x * TILE + 9, f.at.y * TILE - 12);
     }
     this.glows.addChild(this.leds, this.ciLamp);
@@ -754,10 +762,28 @@ export class OfficeRenderer {
     );
   }
 
+  /** A game on the TV `tv`, drawn over its screen and played in `tick`. */
+  private addScreen(tv: Sprite): void {
+    const s = new Sprite(this.tex('game:0', () => gameScreen(0)));
+    s.position.set(tv.x - tv.width / 2 + TV_SCREEN.x, tv.y - tv.height + TV_SCREEN.y);
+    s.zIndex = tv.zIndex + 0.01;
+    s.eventMode = 'none';
+    this.actors.addChild(s);
+    // TVs in different places are at different points in the game.
+    this.screens.push({ s, phase: hash(`${String(tv.x)},${String(tv.y)}`) % GAME_FRAMES });
+  }
+
   // ---------- animation ----------
 
   private tick(dt: number): void {
     this.time += dt;
+    // The TVs play their game (a still frame with reduced motion).
+    for (const { s, phase } of this.screens) {
+      const frame = this.opts.reducedMotion
+        ? 0
+        : (Math.floor(this.time * GAME_FPS) + phase) % GAME_FRAMES;
+      s.texture = this.tex(`game:${String(frame)}`, () => gameScreen(frame));
+    }
     const state = this.state;
     if (!state) return;
     const now = Date.now();

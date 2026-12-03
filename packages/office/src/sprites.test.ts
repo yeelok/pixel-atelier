@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ALL_PLANS, TILE, WALL_TILES } from './layout.js';
+import { samplePlans, TILE, WALL_TILES } from './layout.js';
 import {
   CLEAR,
   aquarium,
@@ -13,6 +13,9 @@ import {
   sideTable,
   trophyCase,
   tvStand,
+  GAME_FRAMES,
+  gameScreen,
+  TV_SCREEN,
   vendingMachine,
   blueprint,
   bookshelf,
@@ -157,14 +160,29 @@ describe('sprites', () => {
     expect(() => fromGrid(['kk', 'k'])).toThrow(/not 2 wide/);
   });
 
+  it('plays a looping game on the TV screens', () => {
+    const frames = Array.from({ length: GAME_FRAMES }, (_, f) => gameScreen(f));
+    for (const b of frames) {
+      expect([b.w, b.h]).toEqual([TV_SCREEN.w, TV_SCREEN.h]);
+      expect(b.px.every((c) => c !== CLEAR)).toBe(true);
+    }
+    // Every frame moves something, and the loop comes back round.
+    for (const [i, b] of frames.entries())
+      expect(b.px).not.toEqual(frames[(i + 1) % GAME_FRAMES]?.px);
+    expect(gameScreen(GAME_FRAMES).px).toEqual(frames[0]?.px);
+    // The TV shows the first frame when nothing animates it.
+    const tv = tvStand();
+    expect(getPx(tv, TV_SCREEN.x + 4, TV_SCREEN.y + 5)).toBe(getPx(frames[0] ?? tv, 4, 5));
+  });
+
   it('sizes floor furniture the way the layout says', () => {
-    for (const f of ALL_PLANS.flatMap((p) => p.furniture)) {
+    for (const f of samplePlans().flatMap((p) => p.furniture)) {
       const b = furnitureBitmap(f);
       expect([f.kind, b.w, b.h]).toEqual([f.kind, f.w, f.h]);
     }
   });
 
-  it.each(ALL_PLANS)('draws the floor and window wall at size ($id plan)', (plan) => {
+  it.each(samplePlans())('draws the floor and window wall at size ($id plan)', (plan) => {
     const f = floorBitmap(plan);
     expect([f.w, f.h]).toEqual([plan.floor.w * TILE, plan.floor.h * TILE]);
     expect(f.px.every((c) => c !== CLEAR)).toBe(true);

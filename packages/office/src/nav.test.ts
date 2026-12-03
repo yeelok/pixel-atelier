@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  ALL_PLANS,
+  samplePlans,
   FEET,
   PLANS,
   TILE,
@@ -86,7 +86,7 @@ describe('nav', () => {
     expect(walksClear(from, route)).toBe(true);
   });
 
-  it.each(ALL_PLANS)('keeps every spot on reachable floor ($id plan)', (plan: Plan) => {
+  it.each(samplePlans())('keeps every spot on reachable floor ($id plan)', (plan: Plan) => {
     const grid = buildNav(plan);
     for (const s of plan.spots) {
       expect(findPath(grid, toPos(s.feet), plan.door), `${plan.id}: ${s.id}`).not.toBeNull();

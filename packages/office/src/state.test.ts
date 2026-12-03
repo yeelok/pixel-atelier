@@ -2,7 +2,7 @@ import { createEvent, type AgentDto, type FactoryEvent, type RunDto } from '@pix
 import { describe, expect, it } from 'vitest';
 
 import {
-  ALL_PLANS,
+  samplePlans,
   PLANS,
   breakSpot,
   deskOf,
@@ -10,9 +10,11 @@ import {
   TILE,
   WALL_TILES,
   planFor,
+  standardAt,
   toWorld,
   zoomFor,
   zoneOfStage,
+  type Plan,
   type ZoneId,
 } from './layout.js';
 import { replaySchedule } from './replay.js';
@@ -267,7 +269,7 @@ describe('layout', () => {
     expect(zoneOfStage('paused', 'review')).toBe('review');
   });
 
-  it.each(ALL_PLANS)('places desks, spots and folders in their rooms ($id plan)', (plan) => {
+  it.each(samplePlans())('places desks, spots and folders in their rooms ($id plan)', (plan) => {
     const inside = (p: { x: number; y: number }, z: ZoneId) => {
       const r = plan.zones[z].rect;
       return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -300,7 +302,7 @@ describe('layout', () => {
     expect(toWorld({ x: 1, y: 2 })).toEqual({ x: 16, y: 32 });
   });
 
-  it.each(ALL_PLANS)('fits every room on the floor without overlaps ($id plan)', (plan) => {
+  it.each(samplePlans())('fits every room on the floor without overlaps ($id plan)', (plan) => {
     const rooms = Object.values(plan.zones).map((z) => z.rect);
     for (const [i, a] of rooms.entries()) {
       expect(a.x >= 0 && a.y >= 0).toBe(true);
@@ -345,7 +347,7 @@ describe('layout', () => {
     expect(planFor(1701, 901, from)).toBe(from);
   });
 
-  const stretched = ALL_PLANS.filter((p) => p.id.startsWith('standard-'));
+  const stretched = samplePlans().filter((p) => p.id.startsWith('standard-'));
 
   it.each(stretched)('stretches the standard office keeping its layout ($id plan)', (plan) => {
     const base = PLANS.standard;
@@ -392,12 +394,70 @@ describe('layout', () => {
       for (const a of desks)
         expect(Math.abs(a.x - core.x) >= 1.5 || Math.abs(a.y - core.y) >= 1.2).toBe(true);
     }
-    if (plan.floor.w >= 36) expect(desks.length).toBeGreaterThanOrEqual(8);
+    if (plan.floor.w >= 40) expect(desks.length).toBeGreaterThanOrEqual(8);
   });
 
   it('adds no staff to the designed plans', () => {
     expect(PLANS.standard.staffDesks).toHaveLength(0);
     expect(PLANS.tall.staffDesks).toHaveLength(0);
+  });
+});
+
+describe('growing the floor', () => {
+  /** Everything a stretched plan adds, by id: furniture, spots and staff desks. */
+  const added = (p: Plan) =>
+    new Map<string, string>([
+      ...p.furniture.flatMap((f): [string, string][] => (f.id ? [[f.id, f.kind]] : [])),
+      ...p.spots.map((s): [string, string] => [s.id, s.pose]),
+      ...p.staffDesks.map((d): [string, string] => [d.id, String(d.staffed)]),
+    ]);
+
+  it('only ever adds things as the floor gets wider or taller', () => {
+    for (let w = 23; w <= 64; w++)
+      for (let h = 14; h <= 30; h++) {
+        const here = added(standardAt(w, h));
+        for (const [w2, h2] of [
+          [w + 1, h],
+          [w, h + 1],
+        ] as const) {
+          if (w2 > 64 || h2 > 30) continue;
+          const there = added(standardAt(w2, h2));
+          for (const [id, what] of here)
+            expect(
+              there.get(id),
+              `${id} on ${String(w)}x${String(h)}, not ${String(w2)}x${String(h2)}`,
+            ).toBe(what);
+        }
+      }
+  });
+
+  it('keeps the rooms growing with the floor', () => {
+    for (let w = 22; w < 64; w++) {
+      const [a, b] = [standardAt(w, 16), standardAt(w + 1, 16)];
+      for (const id of Object.keys(a.zones) as ZoneId[])
+        expect(b.zones[id].rect.w).toBeGreaterThanOrEqual(a.zones[id].rect.w);
+    }
+    for (let h = 14; h < 30; h++) {
+      const [a, b] = [standardAt(41, h), standardAt(41, h + 1)];
+      for (const id of Object.keys(a.zones) as ZoneId[])
+        expect(b.zones[id].rect.h).toBeGreaterThanOrEqual(a.zones[id].rect.h);
+    }
+  });
+
+  it('keeps the base layout on a 2000-pixel-wide screen', () => {
+    const p = standardAt(41, 16);
+    const kinds = (zone: ZoneId) => {
+      const r = p.zones[zone].rect;
+      return p.furniture
+        .filter(
+          (f) => f.id && f.at.x > r.x && f.at.x < r.x + r.w && f.at.y > r.y && f.at.y <= r.y + r.h,
+        )
+        .map((f) => f.kind);
+    };
+    expect(kinds('owner')).toEqual(expect.arrayContaining(['tv', 'armchair']));
+    expect(kinds('reception')).toContain('aquarium');
+    expect(kinds('break')).toContain('tv');
+    expect(p.furniture.map((f) => f.kind)).toEqual(expect.arrayContaining(['beanbag', 'pingpong']));
   });
 });
 

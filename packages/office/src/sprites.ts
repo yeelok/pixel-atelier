@@ -728,15 +728,7 @@ const K = PALETTE.k ?? 0;
 export function tvStand(): Bitmap {
   const b = bitmap(30, 22);
   fillRect(b, 2, 0, 26, 15, K);
-  fillRect(b, 4, 2, 22, 8, 0x4c6ef5); // sky
-  fillRect(b, 4, 10, 22, 3, 0x37b24d); // ground
-  fillRect(b, 18, 9, 5, 1, 0x37b24d); // hill
-  fillRect(b, 19, 8, 3, 1, 0x37b24d);
-  fillRect(b, 20, 3, 4, 1, 0xf8f9fa); // cloud
-  fillRect(b, 7, 7, 2, 3, 0xe03131); // the player
-  fillRect(b, 7, 6, 2, 1, 0xf1c27d);
-  setPx(b, 13, 5, 0xfcc419); // a coin
-  fillRect(b, 15, 7, 3, 2, 0xa0522d); // a block
+  blit(b, gameScreen(0), TV_SCREEN.x, TV_SCREEN.y);
   fillRect(b, 13, 15, 4, 1, 0x4a4f57); // neck
   fillRect(b, 0, 16, 30, 6, 0x6b4a2f); // cabinet
   strokeRect(b, 0, 16, 30, 6, K);
@@ -744,6 +736,65 @@ export function tvStand(): Bitmap {
   fillRect(b, 3, 17, 8, 3, 0xdee2e6); // console
   setPx(b, 4, 18, 0x51cf66);
   setPx(b, 22, 19, 0xfcc419);
+  return b;
+}
+
+/** Where the screen sits in `tvStand`, and its size. */
+export const TV_SCREEN = { x: 4, y: 2, w: 22, h: 11 } as const;
+/** Frames in the game on the TVs: one loop, played at `GAME_FPS`. */
+export const GAME_FRAMES = 16;
+export const GAME_FPS = 8;
+
+/**
+ * A frame of the side-scrolling game on the TVs: a little runner in a cap hops over a slime
+ * and grabs a star, while the hills and clouds scroll past. Loops every `GAME_FRAMES`.
+ */
+export function gameScreen(frame: number): Bitmap {
+  const { w, h } = TV_SCREEN;
+  const f = ((frame % GAME_FRAMES) + GAME_FRAMES) % GAME_FRAMES;
+  const b = bitmap(w, h, 0x4c6ef5);
+  const wrap = (x: number, span: number) => ((x % span) + span) % span;
+  // Sky fading to the horizon, a cloud drifting slowly.
+  fillRect(b, 0, 5, w, 3, 0x5c7cfa);
+  const cloud = wrap(18 - Math.floor(f / 2), w + 6) - 3;
+  fillRect(b, cloud, 1, 4, 1, 0xf8f9fa);
+  fillRect(b, cloud + 1, 0, 2, 1, 0xf8f9fa);
+  // Hills scroll at half speed, the ground at full speed.
+  for (const x0 of [3, 14]) {
+    const x = wrap(x0 - Math.floor(f / 2), w + 6) - 3;
+    fillRect(b, x, 7, 5, 1, 0x2f9e44);
+    fillRect(b, x + 1, 6, 3, 1, 0x2f9e44);
+  }
+  fillRect(b, 0, 8, w, 3, 0x37b24d);
+  for (let x = 0; x < w; x++) if (wrap(x + f, 4) === 0) setPx(b, x, 9, 0x2b8a3e);
+  fillRect(b, 0, 10, w, 1, 0x8d5524);
+  // The slime slides in from the right; the runner jumps it on frames 8–13.
+  const slime = w - 1 - Math.round(f * 1.4);
+  if (slime > -3) {
+    fillRect(b, slime, 7, 3, 1, 0x9c36b5);
+    setPx(b, slime + 1, 6, 0x9c36b5);
+    setPx(b, slime + 1, 7, K);
+  }
+  const hop = [0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 4, 4, 3, 2, 0, 0][f] ?? 0;
+  const px = 4;
+  const top = 5 - hop;
+  fillRect(b, px, top, 2, 1, 0x1098ad); // cap
+  fillRect(b, px, top + 1, 2, 1, 0xf1c27d); // face
+  fillRect(b, px, top + 2, 2, 1, 0xf76707); // shirt
+  // Legs: running, or tucked in the air.
+  if (hop > 0) fillRect(b, px, top + 3, 2, 1, 0x343a40);
+  else setPx(b, px + (f % 2), top + 3, 0x343a40);
+  // A star floats over the slime's path until the runner grabs it at the top of the jump.
+  const star = Math.round(px + 1 + (10 - f) * 1.4);
+  if (f < 10) {
+    setPx(b, star, 2, 0xfcc419);
+    setPx(b, star - 1, 3, 0xfcc419);
+    setPx(b, star + 1, 3, 0xfcc419);
+    setPx(b, star, 3, 0xffe066);
+  }
+  // The score ticks up once it's caught.
+  const score = f >= 10 ? 1 : 0;
+  for (let i = 0; i <= score; i++) setPx(b, w - 2 - i * 2, 0, 0xffe066);
   return b;
 }
 
