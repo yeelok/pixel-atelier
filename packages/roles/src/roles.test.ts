@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ROLE_ORDER,
+  GATE_CHECK_PATH,
+  QA_PLAN_PATH,
   buildPrompt,
   getRole,
   parseAcceptanceCriteria,
   parseManifest,
+  qaPlanPrompt,
+  reviewPrompt,
   specPrompt,
 } from './index.js';
 
@@ -31,6 +35,40 @@ describe('prompts', () => {
     expect(p).toContain('docs/runs/01JF0000000000000000000000/spec.md');
     expect(p).toContain('AC-n');
     expect(p).not.toContain('Feedback to address');
+  });
+
+  it('asks the PM whether the owner needs to look', () => {
+    const p = specPrompt(ctx);
+    expect(p).toContain(GATE_CHECK_PATH);
+    expect(p).toContain('"askOwner"');
+  });
+
+  it('adds the no-comments rule only when it is on', () => {
+    expect(buildPrompt({ ...ctx, rules: { noComments: true } })).toContain('No comments in code');
+    expect(buildPrompt({ ...ctx, rules: { noComments: false } })).not.toContain('No comments');
+    expect(reviewPrompt({ ...ctx, baseRef: 'main', rules: { noComments: true } })).toContain(
+      'no comments in code',
+    );
+  });
+
+  it('asks the reviewer for risk and whether the owner should look', () => {
+    const p = reviewPrompt({ ...ctx, baseRef: 'main' });
+    expect(p).toContain('"risk"');
+    expect(p).toContain('"askOwner"');
+  });
+
+  it('has QA plan checks for every criterion', () => {
+    const p = qaPlanPrompt({
+      ...ctx,
+      appUrl: 'http://app:3000',
+      criteria: [
+        { id: 'AC-1', text: 'Add a todo' },
+        { id: 'AC-2', text: 'List todos' },
+      ],
+    });
+    expect(p).toContain(QA_PLAN_PATH);
+    expect(p).toContain('running at http://app:3000.');
+    expect(p).toContain('- AC-1: Add a todo\n- AC-2: List todos');
   });
 
   it('includes feedback when sent back', () => {

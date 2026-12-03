@@ -29,6 +29,7 @@ import {
   Maximize,
   MessageSquareText,
   Plus,
+  Settings as SettingsIcon,
   Users,
   Volume2,
   VolumeX,
@@ -46,6 +47,7 @@ import { STAGE_LABEL, formatCost, isGate, stageTone } from '@/lib/stages';
 import { Deployments, Inbox, NewRunForm, Projects, RunList } from './dashboard';
 import { useFactory } from './factory-context';
 import { OpenRunProvider, RunLink } from './run-link';
+import { Settings } from './settings';
 import { RunView } from './run-view';
 import { Badge, Button, Card, CardHeader, CardTitle, Empty } from './ui';
 
@@ -94,6 +96,7 @@ const PANELS = {
   apps: { key: 'a', label: 'Apps', icon: AppWindow },
   projects: { key: 'p', label: 'Projects', icon: FolderKanban },
   team: { key: 't', label: 'Team', icon: Users },
+  settings: { key: 's', label: 'Settings', icon: SettingsIcon },
   log: { key: 'g', label: 'Log', icon: MessageSquareText },
   help: { key: '?', label: 'Help', icon: CircleHelp },
 } as const;
@@ -730,6 +733,8 @@ function PanelBody({
       return <TeamPanel office={office} onFollow={onFollow} />;
     case 'log':
       return <LogPanel />;
+    case 'settings':
+      return <Settings />;
     case 'help':
       return <HelpPanel />;
   }

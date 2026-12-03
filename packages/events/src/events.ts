@@ -29,6 +29,8 @@ export const ProjectCreated = event(
   z.object({ name: z.string().min(1), repoUrl: z.string().min(1).optional() }),
 );
 
+export const ProjectDeleted = event('project.deleted', z.object({ name: z.string().min(1) }));
+
 export const RunCreated = event(
   'run.created',
   z.object({
@@ -111,6 +113,8 @@ export const GateDecided = event(
     gate: Gate,
     decision: z.enum(['approved', 'rejected']),
     comment: z.string().optional(),
+    /** Decided by the factory: the gate's check found nothing that needs the owner. */
+    auto: z.boolean().optional(),
   }),
 );
 
@@ -139,6 +143,7 @@ export const DeploySucceeded = event(
 /** Every event PixelAtelier can emit, discriminated by `type`. */
 export const FactoryEvent = z.discriminatedUnion('type', [
   ProjectCreated,
+  ProjectDeleted,
   RunCreated,
   RunStageChanged,
   RunUsageUpdated,

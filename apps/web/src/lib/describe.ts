@@ -8,6 +8,8 @@ export function describeEvent(e: FactoryEvent): string | null {
   switch (e.type) {
     case 'project.created':
       return `Project added: ${e.data.name}`;
+    case 'project.deleted':
+      return `Project deleted: ${e.data.name}`;
     case 'run.created':
       return `Run created: ${e.data.title}`;
     case 'run.stage_changed': {
@@ -27,7 +29,9 @@ export function describeEvent(e: FactoryEvent): string | null {
     case 'gate.opened':
       return `Waiting for you at the ${e.data.gate} gate`;
     case 'gate.decided':
-      return `${e.data.gate} gate ${e.data.decision}${e.data.comment ? `: ${e.data.comment}` : ''}`;
+      return e.data.auto
+        ? `${e.data.gate} gate passed on its own`
+        : `${e.data.gate} gate ${e.data.decision}${e.data.comment ? `: ${e.data.comment}` : ''}`;
     case 'preview.ready':
       return `Preview running at ${e.data.url}`;
     case 'deploy.succeeded':

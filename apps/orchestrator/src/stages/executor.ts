@@ -1,18 +1,27 @@
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { ArtifactKind, Gate, Stage, WorkStage } from '@pixel-atelier/events';
+import type {
+  AgentRole,
+  ArtifactKind,
+  EvidenceReport,
+  Gate,
+  ModelStage,
+  Stage,
+  WorkStage,
+} from '@pixel-atelier/events';
 import type { GitProvider } from '@pixel-atelier/git';
 import {
-  ACCEPTANCE_PATH,
   AppManifest,
+  GATE_CHECK_PATH,
   MANIFEST_PATH,
+  QA_PLAN_PATH,
   REVIEW_PATH,
-  acceptancePrompt,
   buildPrompt,
   designPath,
   designPrompt,
   parseAcceptanceCriteria,
+  qaPlanPrompt,
   reviewPrompt,
   specPath,
   specPrompt,
@@ -20,21 +29,30 @@ import {
   type Feedback,
   type RunContext,
 } from '@pixel-atelier/roles';
+import { GateCheck } from '@pixel-atelier/events';
 import type { AgentResult, Launcher } from '@pixel-atelier/runtime';
 import { z } from 'zod';
 
 import type { AgentRoster } from '../agents/roster.js';
 import type { ProjectRow, RunRow, Store } from '../db/store.js';
 import type { EventBus } from '../events/bus.js';
-import type { StageContext, StageExecutor, StageOutcome } from '../pipeline/engine.js';
+import {
+  gateCheckKey,
+  type StageContext,
+  type StageExecutor,
+  type StageOutcome,
+} from '../pipeline/engine.js';
 import type { RunMachineContext } from '../pipeline/machine.js';
 import type { DeployService } from '../services/deploy.js';
 import type { PreviewService } from '../services/preview.js';
 import type { SecretsService } from '../services/secrets.js';
+import type { SettingsService } from '../services/settings.js';
 import type { Watchdog } from '../watchdog/watchdog.js';
 import type { GitService } from '../workspace/git.js';
 import { readWorkspaceFile } from '../workspace/safe-fs.js';
 import type { AgentInvoker } from './agents.js';
+import { findComments, type FoundComment } from './comments.js';
+import { EvidenceUnavailableError, QaPlan, type EvidenceRunner } from './evidence.js';
 import { runShell, verify, type VerifyResult } from './verify.js';
 
 export const ReviewReport = z.object({
@@ -50,14 +68,12 @@ export const ReviewReport = z.object({
       }),
     )
     .default([]),
+  risk: z.enum(['low', 'medium', 'high']).catch('medium').default('medium'),
+  /** The Reviewer thinks a human should decide before release. */
+  askOwner: z.boolean().catch(true).default(true),
+  ownerReasons: z.array(z.string()).catch([]).default([]),
 });
 export type ReviewReport = z.infer<typeof ReviewReport>;
-
-export const AcceptanceReport = z.object({
-  criteria: z.array(
-    z.object({ id: z.string(), met: z.boolean(), evidence: z.string().default('') }),
-  ),
-});
 
 export type ExecutorDeps = {
   store: Store;
@@ -72,6 +88,9 @@ export type ExecutorDeps = {
   preview: PreviewService;
   deployer: DeployService;
   secrets: SecretsService;
+  settings: SettingsService;
+  /** Runs QA plans in a browser and keeps the screenshots. */
+  evidence: EvidenceRunner;
   workspacesDir: string;
   log: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
 };
@@ -84,6 +103,20 @@ class Outcome extends Error {
 }
 
 const retry = (reason: string) => new Outcome({ type: 'retry', reason });
+
+/** Which settings entry picks each role's model. */
+const MODEL_STAGE: Partial<Record<AgentRole, ModelStage>> = {
+  pm: 'spec',
+  architect: 'design',
+  engineer: 'build',
+  reviewer: 'review',
+  qa: 'qa',
+};
+
+/** Past these sizes the owner is asked, whatever the agents say. */
+const MAX_CRITERIA = 12;
+const MAX_TASKS = 20;
+const MAX_CHANGED_LINES = 1500;
 
 /**
  * Does the real work of each pipeline stage: prepares the workspace, runs the role's agent,
@@ -118,15 +151,26 @@ export class FactoryExecutor implements StageExecutor {
     const { run, project } = ctx;
     const ws = await this.workspace(run, project);
     const feedback = await this.gateFeedback(run, 'spec');
-    await this.agent(ctx, 'pm', 'Writing the spec', specPrompt(this.runContext(run, feedback)), ws);
+    await this.clear(ws, GATE_CHECK_PATH);
+    await this.agent(
+      ctx,
+      'pm',
+      'Writing the spec',
+      specPrompt(await this.runContext(run, feedback)),
+      ws,
+    );
     const head = await this.commit(ctx, ws, `docs: spec for ${run.title}`);
     const spec = await this.deps.git.show(project.id, head, specPath(run.id));
     if (!spec?.trim()) throw retry(`The PM did not write ${specPath(run.id)}`);
-    if (parseAcceptanceCriteria(spec).length === 0) {
+    const criteria = parseAcceptanceCriteria(spec);
+    if (criteria.length === 0) {
       throw retry(`The spec has no acceptance criteria (expected "- [ ] AC-1: ..." lines)`);
     }
     await this.artifact(run, 'spec', 'Spec', 'spec', spec);
     await this.pushBranch(run, project);
+    await this.saveGateCheck(run, 'spec', await this.agentCheck(ws, 'The PM'), [
+      criteria.length > MAX_CRITERIA && `Big scope: ${String(criteria.length)} acceptance criteria`,
+    ]);
     return { type: 'done' };
   }
 
@@ -136,11 +180,12 @@ export class FactoryExecutor implements StageExecutor {
     project = await this.ensureRemoteRepo(run, project);
     const ws = await this.workspace(run, project);
     const feedback = await this.gateFeedback(run, 'design');
+    await this.clear(ws, GATE_CHECK_PATH);
     await this.agent(
       ctx,
       'architect',
       'Designing the system',
-      designPrompt(this.runContext(run, feedback)),
+      designPrompt(await this.runContext(run, feedback)),
       ws,
     );
     const head = await this.commit(ctx, ws, `docs: design and plan for ${run.title}`);
@@ -158,6 +203,10 @@ export class FactoryExecutor implements StageExecutor {
     }
     await this.artifact(run, 'plan', 'Task plan', 'design', tasks);
     await this.pushBranch(run, project);
+    const taskCount = tasks.split('\n').filter((l) => /^\s*[-*]\s*\[[ xX]\]/.test(l)).length;
+    await this.saveGateCheck(run, 'design', await this.agentCheck(ws, 'The Architect'), [
+      taskCount > MAX_TASKS && `Big plan: ${String(taskCount)} tasks`,
+    ]);
     return { type: 'done' };
   }
 
@@ -169,7 +218,7 @@ export class FactoryExecutor implements StageExecutor {
       ctx,
       'engineer',
       'Implementing the plan',
-      buildPrompt(this.runContext(run, feedback)),
+      buildPrompt(await this.runContext(run, feedback)),
       ws,
     );
     const head = await this.commit(ctx, ws, `feat: ${run.title}`);
@@ -206,11 +255,18 @@ export class FactoryExecutor implements StageExecutor {
     const diff = await this.deps.git.diff(project.id, this.base(run), head);
     await this.artifact(run, 'diff', 'Code changes', 'review', diff);
 
+    const settings = await this.deps.settings.get();
+    if (settings.rules.noComments) {
+      const found = findComments(diff);
+      if (found.length > 0) return { type: 'rework', reason: formatComments(found) };
+    }
+
+    await this.clear(ws, REVIEW_PATH);
     await this.agent(
       ctx,
       'reviewer',
       'Reviewing the change',
-      reviewPrompt({ ...this.runContext(run, []), baseRef: this.base(run) }),
+      reviewPrompt({ ...(await this.runContext(run, [])), baseRef: this.base(run) }),
       ws,
     );
     const raw = await readWorkspaceFile(ws, REVIEW_PATH);
@@ -238,6 +294,43 @@ export class FactoryExecutor implements StageExecutor {
       if (isAborted(signal)) throw retry('aborted');
       return { type: 'rework', reason: preview.reason.slice(0, 6000) };
     }
+
+    // QA proves each acceptance criterion on the preview; the factory runs the plan and keeps
+    // the screenshots as evidence, so the owner can judge the release without reading code.
+    let evidence: EvidenceReport;
+    try {
+      evidence = await this.qaEvidence(ctx, ws, preview.internalUrl, preview.checkUrl, preview.url);
+    } catch (err) {
+      await this.deps.preview.stop(run.id);
+      throw err;
+    }
+    const failed = evidence.checks.filter((c) => c.status === 'failed');
+    if (failed.length > 0) {
+      await this.deps.preview.stop(run.id);
+      return { type: 'rework', reason: formatEvidenceFailures(evidence, 'the preview') };
+    }
+
+    const changed = diff
+      .split('\n')
+      .filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
+    const asked = evidence.checks.filter((c) => c.status === 'not_checked');
+    await this.saveGateCheck(
+      run,
+      'release',
+      {
+        askOwner: report.askOwner,
+        reasons: report.askOwner
+          ? report.ownerReasons.length
+            ? report.ownerReasons
+            : ['The Reviewer asked for you']
+          : report.ownerReasons,
+      },
+      [
+        report.risk === 'high' && 'The Reviewer rates the release risk high',
+        changed > MAX_CHANGED_LINES && `Large change: ${String(changed)} lines`,
+        ...asked.map((c) => `${c.criterion} was not checked automatically: ${c.note ?? ''}`),
+      ],
+    );
     return { type: 'done' };
   }
 
@@ -265,44 +358,27 @@ export class FactoryExecutor implements StageExecutor {
     if (signal.aborted) throw retry('aborted');
     if (!deployed.ok) return { type: 'rework', reason: deployed.reason.slice(0, 6000) };
 
-    // FR-020: done only when every acceptance criterion is verified against the running app.
-    const spec = (await this.deps.store.latestArtifact(run.id, 'spec'))?.content ?? '';
-    const criteria = parseAcceptanceCriteria(spec);
-    await this.agent(
-      ctx,
-      'qa',
-      'Checking acceptance criteria',
-      acceptancePrompt({ ...this.runContext(run, []), appUrl: deployed.internalUrl, criteria }),
-      ws,
-      { network: 'apps' },
+    // FR-020: the QA plan that passed on the preview must pass on the live app too.
+    const plan = QaPlan.safeParse(await this.deps.store.getKv(`qa-plan:${run.id}`));
+    if (!plan.success) return { type: 'done' };
+    const criteria = await this.criteria(run);
+    const live = await this.runEvidence(
+      run,
+      'live',
+      deployed.checkUrl,
+      deployed.url,
+      plan.data,
+      criteria,
     );
-    const raw = await readWorkspaceFile(ws, ACCEPTANCE_PATH);
-    const parsed = raw ? AcceptanceReport.safeParse(safeJson(raw)) : null;
-    if (!parsed?.success) throw retry(`QA did not write a valid ${ACCEPTANCE_PATH}`);
-    const results = criteria.map((c) => {
-      const r = parsed.data.criteria.find((x) => x.id === c.id);
-      return {
-        id: c.id,
-        text: c.text,
-        met: r?.met ?? false,
-        evidence: r?.evidence ?? 'Not checked',
-      };
-    });
     await this.artifact(
       run,
-      'acceptance',
-      'Acceptance check',
+      'evidence',
+      'QA evidence (live app)',
       'deploy',
-      JSON.stringify({ url: deployed.url, criteria: results }, null, 2),
+      JSON.stringify(live, null, 2),
     );
-    const unmet = results.filter((r) => !r.met);
-    if (unmet.length > 0) {
-      return {
-        type: 'rework',
-        reason: `Acceptance criteria not met on the deployed app:\n${unmet
-          .map((u) => `- ${u.id}: ${u.text} — ${u.evidence}`)
-          .join('\n')}`,
-      };
+    if (live.checks.some((c) => c.status === 'failed')) {
+      return { type: 'rework', reason: formatEvidenceFailures(live, 'the deployed app') };
     }
     return { type: 'done' };
   }
@@ -318,8 +394,109 @@ export class FactoryExecutor implements StageExecutor {
     return run.baseCommit;
   }
 
-  private runContext(run: RunRow, feedback: Feedback[]): RunContext {
-    return { runId: run.id, kind: run.kind, title: run.title, input: run.input, feedback };
+  private async runContext(run: RunRow, feedback: Feedback[]): Promise<RunContext> {
+    const { rules } = await this.deps.settings.get();
+    return { runId: run.id, kind: run.kind, title: run.title, input: run.input, feedback, rules };
+  }
+
+  private async criteria(run: RunRow) {
+    const spec = (await this.deps.store.latestArtifact(run.id, 'spec'))?.content ?? '';
+    return parseAcceptanceCriteria(spec);
+  }
+
+  /** Remove an agent's scratch output from an earlier attempt, so it can't be read again. */
+  private async clear(ws: string, rel: string): Promise<void> {
+    await rm(join(ws, rel), { force: true });
+  }
+
+  /** The agent's own view of whether the owner needs to look (missing or invalid: ask). */
+  private async agentCheck(ws: string, who: string): Promise<GateCheck> {
+    const raw = await readWorkspaceFile(ws, GATE_CHECK_PATH);
+    const parsed = raw ? GateCheck.safeParse(safeJson(raw)) : null;
+    if (parsed?.success) return parsed.data;
+    return { askOwner: true, reasons: [`${who} did not say whether you need to look`] };
+  }
+
+  /** Record a gate's check for the engine; any rule that fires asks the owner. */
+  private async saveGateCheck(
+    run: RunRow,
+    gate: Gate,
+    check: GateCheck,
+    rules: (string | false)[],
+  ): Promise<void> {
+    const fired = rules.filter((r): r is string => typeof r === 'string' && r.length > 0);
+    const out: GateCheck =
+      fired.length > 0 || check.askOwner
+        ? { askOwner: true, reasons: [...fired, ...(check.askOwner ? check.reasons : [])] }
+        : check;
+    await this.deps.store.setKv(gateCheckKey(run.id, gate), out);
+  }
+
+  /** QA writes a plan against the preview; the factory runs it and records the evidence. */
+  private async qaEvidence(
+    ctx: StageContext,
+    ws: string,
+    agentUrl: string,
+    checkUrl: string,
+    url: string,
+  ): Promise<EvidenceReport> {
+    const { run } = ctx;
+    const criteria = await this.criteria(run);
+    const failures = await this.deps.store.getKv<string>(`qa-failures:${run.id}`);
+    await this.clear(ws, QA_PLAN_PATH);
+    await this.agent(
+      ctx,
+      'qa',
+      'Planning the QA checks',
+      qaPlanPrompt({
+        ...(await this.runContext(
+          run,
+          failures ? [{ source: 'the last QA run', text: failures }] : [],
+        )),
+        appUrl: agentUrl,
+        criteria,
+      }),
+      ws,
+      { network: 'apps' },
+    );
+    const raw = await readWorkspaceFile(ws, QA_PLAN_PATH);
+    const plan = raw ? QaPlan.safeParse(safeJson(raw)) : null;
+    if (!plan?.success) throw retry(`QA did not write a valid ${QA_PLAN_PATH}`);
+    await this.deps.store.setKv(`qa-plan:${run.id}`, plan.data);
+    const report = await this.runEvidence(run, 'preview', checkUrl, url, plan.data, criteria);
+    await this.artifact(run, 'evidence', 'QA evidence', 'review', JSON.stringify(report, null, 2));
+    const failed = report.checks.some((c) => c.status === 'failed');
+    await this.deps.store.setKv(
+      `qa-failures:${run.id}`,
+      failed ? formatEvidenceFailures(report, 'the preview') : null,
+    );
+    return report;
+  }
+
+  private async runEvidence(
+    run: RunRow,
+    target: EvidenceReport['target'],
+    checkUrl: string,
+    url: string,
+    plan: QaPlan,
+    criteria: { id: string; text: string }[],
+  ): Promise<EvidenceReport> {
+    try {
+      const report = await this.deps.evidence.run({
+        runId: run.id,
+        target,
+        baseUrl: checkUrl,
+        plan,
+        criteria,
+      });
+      // The owner sees the address they can open.
+      return { ...report, url };
+    } catch (err) {
+      if (err instanceof EvidenceUnavailableError) {
+        throw new Outcome({ type: 'pause', reason: err.message });
+      }
+      throw err;
+    }
   }
 
   /** Create the run's workspace on first use; later attempts reuse it. */
@@ -398,6 +575,8 @@ export class FactoryExecutor implements StageExecutor {
     workspaceDir: string,
     extra: { network?: 'agent' | 'apps' } = {},
   ): Promise<AgentResult> {
+    const stage = MODEL_STAGE[role];
+    const model = stage ? await this.deps.settings.model(stage) : undefined;
     const result = await this.deps.agents.invoke({
       run: ctx.run,
       role,
@@ -406,6 +585,7 @@ export class FactoryExecutor implements StageExecutor {
       workspaceDir,
       signal: ctx.signal,
       env: await this.deps.secrets.env(ctx.project.id),
+      ...(model && { model }),
       ...extra,
     });
     if (result.ok) return result;
@@ -664,6 +844,27 @@ function formatFindings(report: ReviewReport, blocking: ReviewReport['findings']
     (f) => `- [${f.severity}] ${f.file}${f.line ? `:${String(f.line)}` : ''}: ${f.comment}`,
   );
   return `Code review requested changes. ${report.summary}\n${items.join('\n')}`.slice(0, 8000);
+}
+
+function formatComments(found: FoundComment[]): string {
+  const items = found.slice(0, 40).map((c) => `- ${c.file}:${String(c.line)}: ${c.text}`);
+  const more = found.length > 40 ? `\n…and ${String(found.length - 40)} more` : '';
+  return `The project's rule is no comments in code. Remove these comments (make the code explain itself with clear names instead):\n${items.join('\n')}${more}`;
+}
+
+function formatEvidenceFailures(report: EvidenceReport, where: string): string {
+  const items = report.checks
+    .filter((c) => c.status === 'failed')
+    .map((c) => {
+      const steps = c.steps
+        .map((s) => `  ${s.ok ? '✓' : '✗'} ${s.text}${s.error ? ` — ${s.error}` : ''}`)
+        .join('\n');
+      return `- ${c.criterion}: ${c.title}\n${steps}`;
+    });
+  return `QA's checks failed on ${where} (${report.url}). Fix the app so each passes; if a check looks for something the spec doesn't ask for, make the app match the spec's wording:\n${items.join('\n')}`.slice(
+    0,
+    8000,
+  );
 }
 
 function roleTitle(role: string): string {

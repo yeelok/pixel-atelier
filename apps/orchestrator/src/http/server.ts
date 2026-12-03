@@ -1,7 +1,12 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import {
   CreateProjectRequest,
   CreateRunRequest,
   Gate,
+  GateCheck,
+  SettingsDto,
   GateDecisionRequest,
   type FactoryEvent,
   type RunDetailDto,
@@ -22,8 +27,15 @@ import {
   type Store,
 } from '../db/store.js';
 import type { EventBus } from '../events/bus.js';
-import { InvalidTransitionError, NotFoundError, type PipelineEngine } from '../pipeline/engine.js';
+import {
+  InvalidTransitionError,
+  NotFoundError,
+  gateCheckKey,
+  type PipelineEngine,
+} from '../pipeline/engine.js';
 import type { JobQueue } from '../scheduler/queue.js';
+import type { ProjectService } from '../services/projects.js';
+import type { SettingsService } from '../services/settings.js';
 import type { UsageState } from '../usage/usage.js';
 
 export type ServerDeps = {
@@ -39,6 +51,10 @@ export type ServerDeps = {
   publicHost: string;
   /** Whether the factory has a project's code (a local copy counts); default: it has a repo. */
   hasCode?: (project: ProjectRow) => Promise<boolean>;
+  settings?: SettingsService;
+  projects?: ProjectService;
+  /** Where QA screenshots are kept, one folder per run. */
+  evidenceDir?: string;
   /** Extra routes (secrets, deployments actions) registered by later services. */
   extend?: (app: FastifyInstance) => void;
   logger?: boolean;
@@ -88,6 +104,25 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     return reply.status(201).send(await project(row));
   });
 
+  app.delete('/api/projects/:id', async (req, reply) => {
+    const { id } = IdParams.parse(req.params);
+    if (!deps.projects) return reply.status(501).send({ error: 'not available' });
+    await deps.projects.delete(id);
+    return reply.status(204).send();
+  });
+
+  // ---------- settings ----------
+
+  app.get('/api/settings', async (_req, reply) => {
+    if (!deps.settings) return reply.status(501).send({ error: 'not available' });
+    return deps.settings.get();
+  });
+
+  app.put('/api/settings', async (req, reply) => {
+    if (!deps.settings) return reply.status(501).send({ error: 'not available' });
+    return deps.settings.put(SettingsDto.parse(req.body));
+  });
+
   // ---------- runs ----------
 
   app.get('/api/runs', async (req) => {
@@ -110,6 +145,11 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     if (!projectRow) throw new NotFoundError('project not found');
     const [gates, artifacts] = await Promise.all([store.listGates(id), store.listArtifacts(id)]);
     const testsArtifact = [...artifacts].reverse().find((a) => a.kind === 'tests');
+    const gateChecks: RunDetailDto['gateChecks'] = {};
+    for (const gate of Gate.options) {
+      const check = GateCheck.safeParse(await store.getKv(gateCheckKey(id, gate)));
+      if (check.success) gateChecks[gate] = check.data;
+    }
     return {
       ...runDto(run, deps.publicHost),
       project: await project(projectRow),
@@ -123,7 +163,24 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
         createdAt: a.createdAt.toISOString(),
       })),
       tests: testsArtifact ? parseTestSummary(testsArtifact.content) : null,
+      gateChecks,
     };
+  });
+
+  app.get('/api/runs/:id/evidence/:file', async (req, reply) => {
+    const p = z
+      .object({
+        id: z.string().regex(/^[0-9A-Z]{26}$/),
+        file: z.string().regex(/^[a-z0-9-]+\.png$/),
+      })
+      .safeParse(req.params);
+    if (!p.success || !deps.evidenceDir) throw new NotFoundError('not found');
+    const data = await readFile(join(deps.evidenceDir, p.data.id, p.data.file)).catch(() => null);
+    if (!data) throw new NotFoundError('not found');
+    return reply
+      .header('content-type', 'image/png')
+      .header('cache-control', 'private, max-age=86400, immutable')
+      .send(data);
   });
 
   app.get('/api/runs/:id/artifacts/:artifactId', async (req) => {

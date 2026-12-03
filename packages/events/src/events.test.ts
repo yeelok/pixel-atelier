@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FactoryEvent, createEvent, parseEvent, safeParseEvent } from './index.js';
+import { FactoryEvent, SettingsDto, createEvent, parseEvent, safeParseEvent } from './index.js';
 
 const RUN_ID = '01JF0000000000000000000000';
 const FIXED = new Date('2026-12-03T10:00:00.000Z');
@@ -85,5 +85,27 @@ describe('parseEvent', () => {
       data: { usedPercent: 140, queueLength: 0 },
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('SettingsDto', () => {
+  it('fills defaults: AI-decided gates, no comments, default models', () => {
+    expect(SettingsDto.parse({})).toEqual({
+      models: {},
+      gates: { spec: 'auto', design: 'auto', release: 'auto' },
+      rules: { noComments: true },
+    });
+    expect(SettingsDto.parse({ gates: { release: 'always' } }).gates).toEqual({
+      spec: 'auto',
+      design: 'auto',
+      release: 'always',
+    });
+  });
+
+  it('accepts model aliases and ids, and refuses anything else', () => {
+    const models = (m: object) => SettingsDto.safeParse({ models: m }).success;
+    expect(models({ build: 'sonnet', review: 'claude-opus-5-5', qa: null })).toBe(true);
+    expect(models({ build: 'Sonnet; rm -rf /' })).toBe(false);
+    expect(models({ build: '--dangerously-skip-permissions' })).toBe(false);
   });
 });

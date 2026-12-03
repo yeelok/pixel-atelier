@@ -50,6 +50,7 @@ const RETRY_MS = 5000;
 /** Events that change what the dashboard lists, so it reloads (debounced). */
 const RELOAD_ON = new Set<FactoryEvent['type']>([
   'project.created',
+  'project.deleted',
   'run.created',
   'run.stage_changed',
   'run.usage_updated',

@@ -16,7 +16,10 @@ export const MANIFEST_PATH = 'pixel-atelier.json';
 export const SCRATCH_DIR = '.pixel-atelier';
 export const TEST_REPORT_PATH = `${SCRATCH_DIR}/test-results.json`;
 export const REVIEW_PATH = `${SCRATCH_DIR}/review.json`;
-export const ACCEPTANCE_PATH = `${SCRATCH_DIR}/acceptance.json`;
+/** Browser and HTTP checks for each acceptance criterion. Written by QA, run by the factory. */
+export const QA_PLAN_PATH = `${SCRATCH_DIR}/qa-plan.json`;
+/** Whether the owner needs to look at this stage's work: `{ "askOwner": bool, "reasons": [] }`. */
+export const GATE_CHECK_PATH = `${SCRATCH_DIR}/gate-check.json`;
 /** Istanbul json-summary, if the project measures coverage. */
 export const COVERAGE_SUMMARY_PATH = 'coverage/coverage-summary.json';
 

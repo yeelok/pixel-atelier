@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { FactoryEvent, RunDetailDto } from '@pixel-atelier/events';
+import { EvidenceReport, type FactoryEvent, type RunDetailDto } from '@pixel-atelier/events';
 import { LocalLauncher } from '@pixel-atelier/runtime';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -11,6 +12,7 @@ import { createFactory } from '../app.js';
 import { loadConfig } from '../config.js';
 import { FakeContainers } from '../sandbox/containers.js';
 import { InMemoryQueue } from '../scheduler/queue.js';
+import { PlaywrightEvidence } from './evidence.js';
 import { createTestDb } from '../testing/harness.js';
 
 /**
@@ -25,8 +27,23 @@ describe('factory end to end (fake agents)', () => {
   const events: FactoryEvent[] = [];
   const errors: string[] = [];
 
+  // The containers are fake, so a stand-in for the demo app answers QA's browser checks.
+  let app: Server;
   beforeAll(async () => {
+    app = createServer((req, res) => {
+      if (req.url === '/health') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end('<!doctype html><title>Demo</title><h1>Hello from PixelAtelier</h1>');
+    }).listen(0, '127.0.0.1');
+    await new Promise((r) => app.once('listening', r));
+    const address = app.address();
+    const appUrl = `http://127.0.0.1:${String(typeof address === 'object' && address ? address.port : 0)}`;
     dir = await mkdtemp(join(tmpdir(), 'pa-e2e-'));
+    const browser = new PlaywrightEvidence(join(dir, 'evidence'));
     const config = loadConfig({
       DATA_DIR: dir,
       SANDBOX: 'local',
@@ -50,13 +67,17 @@ describe('factory end to end (fake agents)', () => {
         sandbox: new LocalLauncher(['PATH', 'HOME', 'TMPDIR', 'LANG']),
         provider: null,
         checkPortFree: () => Promise.resolve(true),
+        evidence: { run: (o) => browser.run({ ...o, baseUrl: appUrl }) },
       },
     );
     factory.bus.subscribe((e) => events.push(e));
     await factory.start({ listen: false, watchdogIntervalMs: 0 });
+    // These tests walk the gates by hand; the automatic gates have their own test below.
+    await factory.settings.put({ gates: { spec: 'always', design: 'always', release: 'always' } });
   });
 
   afterAll(async () => {
+    app.close();
     await factory.stop();
     await rm(dir, { recursive: true, force: true });
   });
@@ -109,7 +130,7 @@ describe('factory end to end (fake agents)', () => {
     expect(events.some((e) => e.type === 'deploy.succeeded')).toBe(true);
 
     const kinds = (await factory.store.listArtifacts(run.id)).map((a) => a.kind);
-    for (const k of ['spec', 'design', 'plan', 'tests', 'diff', 'review', 'acceptance']) {
+    for (const k of ['spec', 'design', 'plan', 'tests', 'diff', 'review', 'evidence']) {
       expect(kinds).toContain(k);
     }
 
@@ -205,5 +226,65 @@ describe('factory end to end (fake agents)', () => {
       { id: string; hasCode: boolean }[]
     >();
     expect(after.find((p) => p.id === project.id)?.hasCode).toBe(true);
+  }, 60_000);
+
+  it('runs a routine app through every gate on its own, with screenshots as evidence', async () => {
+    await factory.settings.put({});
+    const run = await factory.engine.createRun({
+      title: 'Hello again',
+      kind: 'greenfield',
+      input: 'A web page that says hello.',
+    });
+    await settle();
+    expect(errors).toEqual([]);
+    expect(await stageOf(run.id)).toBe('done');
+    const decided = events.filter((e) => e.runId === run.id && e.type === 'gate.decided');
+    expect(decided.map((e) => (e.type === 'gate.decided' ? e.data.auto : null))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+
+    const artifacts = await factory.store.listArtifacts(run.id);
+    const evidence = artifacts.filter((a) => a.kind === 'evidence');
+    expect(evidence.map((a) => a.title)).toEqual(['QA evidence', 'QA evidence (live app)']);
+    const live = EvidenceReport.parse(JSON.parse(evidence[1]?.content ?? '{}'));
+    expect(live.target).toBe('live');
+    expect(live.checks.map((c) => [c.criterion, c.status])).toEqual([
+      ['AC-1', 'passed'],
+      ['AC-2', 'passed'],
+    ]);
+    // The browser check has a screenshot, served by the API; the HTTP check shows the response.
+    const shot = live.checks[0]?.shots[0]?.file ?? '';
+    expect(shot).toMatch(/^live-ac-1\.png$/);
+    const img = await factory.server.inject({ url: `/api/runs/${run.id}/evidence/${shot}` });
+    expect(img.statusCode).toBe(200);
+    expect(img.headers['content-type']).toBe('image/png');
+    expect(img.rawPayload.subarray(1, 4).toString()).toBe('PNG');
+    expect(live.checks[1]?.steps[0]?.output).toContain('HTTP 200');
+    expect(
+      (await factory.server.inject({ url: `/api/runs/${run.id}/evidence/..%2Fx.png` })).statusCode,
+    ).toBe(404);
+  }, 90_000);
+
+  it('asks the owner when an agent says a gate needs them', async () => {
+    await factory.settings.put({});
+    const run = await factory.engine.createRun({
+      title: 'Risky thing [ask]',
+      kind: 'greenfield',
+      input: 'Something the owner should see.',
+    });
+    await settle();
+    expect(await stageOf(run.id)).toBe('gate_spec');
+    const detail = (
+      await factory.server.inject({ url: `/api/runs/${run.id}` })
+    ).json<RunDetailDto>();
+    expect(detail.gateChecks.spec).toEqual({
+      askOwner: true,
+      reasons: ['The title asks for review'],
+    });
+    const notes = await factory.store.listNotifications({ unreadOnly: false });
+    expect(notes.some((n) => n.title === 'Spec needs you: The title asks for review')).toBe(true);
+    await factory.engine.stop(run.id);
   }, 60_000);
 });

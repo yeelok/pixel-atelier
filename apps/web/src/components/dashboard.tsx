@@ -1,7 +1,7 @@
 'use client';
 
 import type { ProjectDto, RunDto, RunKind } from '@pixel-atelier/events';
-import { ExternalLink, Plus } from 'lucide-react';
+import { ExternalLink, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -12,6 +12,7 @@ import { PIPELINE, STAGE_LABEL, formatCost, isGate, stageTone, timeAgo } from '@
 
 import { useFactory } from './factory-context';
 import { RunLink, useOpenRun } from './run-link';
+import { Settings } from './settings';
 import {
   Badge,
   Button,
@@ -49,6 +50,7 @@ export function Dashboard() {
           <Inbox />
           <Team />
           <Deployments />
+          <Settings />
         </div>
       </div>
     </div>
@@ -271,6 +273,7 @@ export function Projects({ onNewRun }: { onNewRun?: (projectId: string) => void 
   const [repoUrl, setRepoUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const add = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -352,7 +355,7 @@ export function Projects({ onNewRun }: { onNewRun?: (projectId: string) => void 
             const own = runs.filter((r) => r.projectId === p.id);
             const live = deployments.find((d) => d.projectId === p.id && d.status === 'running');
             return (
-              <li key={p.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+              <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
                 <span
                   className="size-2.5 shrink-0 rounded-sm"
                   style={{ background: p.color }}
@@ -389,12 +392,95 @@ export function Projects({ onNewRun }: { onNewRun?: (projectId: string) => void 
                     New run
                   </Button>
                 )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Delete ${p.name}`}
+                  aria-expanded={deleting === p.id}
+                  onClick={() => {
+                    setDeleting((d) => (d === p.id ? null : p.id));
+                  }}
+                >
+                  <Trash2 size={14} aria-hidden />
+                </Button>
+                {deleting === p.id && (
+                  <DeleteProject
+                    project={p}
+                    activeRuns={own.filter((r) => r.stage !== 'done' && r.stage !== 'failed')}
+                    onDone={() => {
+                      setDeleting(null);
+                    }}
+                  />
+                )}
               </li>
             );
           })}
         </ul>
       )}
     </Card>
+  );
+}
+
+/** Inline confirmation: what goes, what stays, and why it may not be possible yet. */
+function DeleteProject({
+  project,
+  activeRuns,
+  onDone,
+}: {
+  project: ProjectDto;
+  activeRuns: RunDto[];
+  onDone: () => void;
+}) {
+  const { refresh } = useFactory();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteProject(project.id);
+      await refresh();
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <div
+      role="group"
+      aria-label={`Delete ${project.name}?`}
+      className="basis-full space-y-2 rounded-md border border-bad/40 bg-bad/5 p-3 text-xs"
+    >
+      {activeRuns.length > 0 ? (
+        <p>
+          {project.name} has {activeRuns.length} {activeRuns.length === 1 ? 'run' : 'runs'} in
+          progress. Stop {activeRuns.length === 1 ? 'it' : 'them'} first, then delete the project.
+        </p>
+      ) : (
+        <p>
+          Delete <strong>{project.name}</strong> from the factory? Its runs, history, previews and
+          evidence are removed and its live app stops.
+          {project.repoUrl ? ' The repository on GitHub is kept.' : ''}
+        </p>
+      )}
+      <div className="flex items-center gap-2">
+        <ErrorText error={error} />
+        <Button size="sm" variant="secondary" className="ml-auto" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          variant="danger"
+          disabled={busy || activeRuns.length > 0}
+          onClick={() => {
+            void remove();
+          }}
+        >
+          {busy ? 'Deleting…' : 'Delete project'}
+        </Button>
+      </div>
+    </div>
   );
 }
 

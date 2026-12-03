@@ -35,6 +35,9 @@ import { FactoryExecutor } from './stages/executor.js';
 import { UsageState } from './usage/usage.js';
 import { Watchdog } from './watchdog/watchdog.js';
 import { GitService } from './workspace/git.js';
+import { ProjectService } from './services/projects.js';
+import { SettingsService } from './services/settings.js';
+import { PlaywrightEvidence, type EvidenceRunner } from './stages/evidence.js';
 
 export type Logger = (
   level: 'info' | 'warn' | 'error',
@@ -50,6 +53,8 @@ export type FactoryOverrides = {
   containers?: ContainerManager;
   provider?: GitProvider | null;
   checkPortFree?: (port: number) => Promise<boolean>;
+  /** Runs QA plans; by default headless Chromium via playwright-core. */
+  evidence?: EvidenceRunner;
 };
 
 /** Build the whole orchestrator from config. Overrides let tests swap infrastructure. */
@@ -216,6 +221,18 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     publicHost: config.publicHost,
     healthTimeoutMs: config.deployHealthTimeoutMs,
   });
+  const settings = new SettingsService(store);
+  const evidenceDir = join(config.dataDir, 'evidence');
+  const evidence = overrides.evidence ?? new PlaywrightEvidence(evidenceDir);
+  const projects = new ProjectService({
+    store,
+    bus,
+    git,
+    containers,
+    workspacesDir: config.workspacesDir,
+    appsDir: config.appsDir,
+    evidenceDir,
+  });
   const agents = new AgentInvoker({
     runtime,
     roster,
@@ -236,6 +253,8 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     preview,
     deployer,
     secrets,
+    settings,
+    evidence,
     workspacesDir: config.workspacesDir,
     log,
   });
@@ -247,6 +266,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     usage,
     watchdog,
     hooks: [preview],
+    settings,
     concurrency: config.concurrency,
     log,
   });
@@ -262,6 +282,9 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     concurrency: config.concurrency,
     publicHost: config.publicHost,
     hasCode: async (p) => p.repoUrl !== null || (await git.hasMirror(p.id)),
+    settings,
+    projects,
+    evidenceDir,
     extend: (app) => {
       secretRoutes(app, store, secrets);
     },
@@ -279,6 +302,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     containers,
     server,
     runtime,
+    settings,
     async start(opts: { listen?: boolean; watchdogIntervalMs?: number } = {}) {
       if (dockerLauncher) {
         await dockerLauncher.ensureNetworks();

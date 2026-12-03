@@ -1,6 +1,13 @@
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { FakeContainers } from '../sandbox/containers.js';
+import { ProjectService } from '../services/projects.js';
+import { SettingsService } from '../services/settings.js';
 import { createHarness } from '../testing/harness.js';
 import { buildServer } from './server.js';
 
@@ -15,9 +22,12 @@ afterEach(async () => {
   h = undefined;
 });
 
-async function setup() {
+type ServerDeps = Parameters<typeof buildServer>[0];
+
+async function setup(extra: (h: Harness) => Partial<ServerDeps> = () => ({})) {
   h = await createHarness();
   app = buildServer({
+    ...extra(h),
     store: h.store,
     engine: h.engine,
     bus: h.bus,
@@ -126,6 +136,73 @@ describe('REST API', () => {
     expect((await add({ name: ' ' })).statusCode).toBe(400);
     const list = (await app.inject({ url: '/api/projects' })).json<{ name: string }[]>();
     expect(list.map((p) => p.name)).toEqual(['Recipe box', 'Shop']);
+  });
+
+  it('keeps settings, with defaults and validation', async () => {
+    const { app } = await setup((h) => ({ settings: new SettingsService(h.store) }));
+    const get = await app.inject({ url: '/api/settings' });
+    expect(get.json()).toEqual({
+      models: {},
+      gates: { spec: 'auto', design: 'auto', release: 'auto' },
+      rules: { noComments: true },
+    });
+    const put = (payload: object) => app.inject({ method: 'PUT', url: '/api/settings', payload });
+    const saved = await put({
+      models: { build: 'sonnet', qa: 'haiku' },
+      gates: { release: 'always' },
+    });
+    expect(saved.json()).toMatchObject({
+      models: { build: 'sonnet', qa: 'haiku' },
+      gates: { spec: 'auto', release: 'always' },
+      rules: { noComments: true },
+    });
+    expect((await app.inject({ url: '/api/settings' })).json()).toMatchObject({
+      gates: { release: 'always' },
+    });
+    expect((await put({ models: { build: 'rm -rf /' } })).statusCode).toBe(400);
+    expect((await put({ gates: { spec: 'never' } })).statusCode).toBe(400);
+    expect((await put({ models: { deploy: 'opus' } })).statusCode).toBe(400);
+  });
+
+  it('deletes a project with its runs and files, but not while a run is going', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pa-delete-'));
+    try {
+      const { h, app: server } = await setup((h) => ({
+        projects: new ProjectService({
+          store: h.store,
+          bus: h.bus,
+          git: { mirrorPath: (id) => join(dir, 'mirrors', id) },
+          containers: new FakeContainers(),
+          workspacesDir: join(dir, 'workspaces'),
+          appsDir: join(dir, 'apps'),
+          evidenceDir: join(dir, 'evidence'),
+        }),
+      }));
+      const run = await h.engine.createRun({ title: 'Doomed', kind: 'greenfield', input: 'x' });
+      await h.settle();
+      for (const sub of ['workspaces', 'evidence'])
+        await mkdir(join(dir, sub, run.id), { recursive: true });
+      await mkdir(join(dir, 'mirrors', run.projectId), { recursive: true });
+
+      const del = () => server.inject({ method: 'DELETE', url: `/api/projects/${run.projectId}` });
+      const busy = await del();
+      expect(busy.statusCode).toBe(409);
+      expect(busy.json<{ error: string }>().error).toContain('Doomed');
+
+      await h.engine.stop(run.id);
+      await h.settle();
+      expect((await del()).statusCode).toBe(204);
+      expect(await h.store.getProject(run.projectId)).toBeUndefined();
+      expect(await h.store.getRun(run.id)).toBeUndefined();
+      expect((await server.inject({ url: `/api/runs/${run.id}` })).statusCode).toBe(404);
+      for (const sub of ['workspaces', 'evidence', 'mirrors']) {
+        expect(await readdir(join(dir, sub))).toEqual([]);
+      }
+      expect(h.events.at(-1)).toMatchObject({ type: 'project.deleted', data: { name: 'Doomed' } });
+      expect((await del()).statusCode).toBe(404);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('reports the roster and usage', async () => {

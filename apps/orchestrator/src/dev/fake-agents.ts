@@ -2,8 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import {
-  ACCEPTANCE_PATH,
+  GATE_CHECK_PATH,
   MANIFEST_PATH,
+  QA_PLAN_PATH,
   REVIEW_PATH,
   designPath,
   specPath,
@@ -31,6 +32,13 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
     await pause();
     const runId = req.runId;
     const title = /^# Run [^:]+: (.+)$/m.exec(req.prompt)?.[1] ?? 'App';
+    /** A title asking for review ("… [ask]") makes every agent ask for the owner. */
+    const ask = /\[ask\]/i.test(title);
+    const ownerCheck = (routine: string) =>
+      write(
+        GATE_CHECK_PATH,
+        `${JSON.stringify({ askOwner: ask, reasons: [ask ? 'The title asks for review' : routine] })}\n`,
+      );
 
     switch (req.role) {
       case 'pm':
@@ -40,6 +48,7 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
           specPath(runId),
           `# ${title}\n\n## Summary\nA one-page web app that greets visitors.\n\n## User stories\n- As a visitor, I want to see a greeting, so that I know the app works.\n\n## Acceptance criteria\n- [ ] AC-1: GET / returns HTTP 200 with a page containing "Hello from PixelAtelier".\n- [ ] AC-2: GET /health returns {"ok":true}.\n\n## Out of scope\n- Accounts, persistence.\n\n## Assumptions\n- Demo spec written by the fake runtime.\n`,
         );
+        await ownerCheck('Small, clear request with two checkable criteria');
         break;
       case 'architect':
         await write(
@@ -73,6 +82,7 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
           'package.json',
           `${JSON.stringify({ name: 'demo-app', private: true, type: 'module' }, null, 2)}\n`,
         );
+        await ownerCheck('Plain Node.js server, two tasks, no data or outside services');
         break;
       case 'engineer':
         emit({ type: 'tool_use', tool: 'Read', summary: 'Reading tasks.md' });
@@ -105,6 +115,9 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
                   comment: 'Consider a 404 for unknown paths.',
                 },
               ],
+              risk: 'low',
+              askOwner: ask,
+              ownerReasons: [ask ? 'The title asks for review' : 'Two small routes, fully tested'],
             },
             null,
             2,
@@ -113,18 +126,33 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
         break;
       case 'qa': {
         const url = /running at (\S+)\./.exec(req.prompt)?.[1] ?? '';
-        emit({ type: 'tool_use', tool: 'Bash', summary: `Checking ${url}` });
+        emit({ type: 'tool_use', tool: 'Bash', summary: `Looking at ${url}` });
         await pause();
         await write(
-          ACCEPTANCE_PATH,
+          QA_PLAN_PATH,
           `${JSON.stringify(
             {
-              criteria: [
-                { id: 'AC-1', met: true, evidence: `GET ${url}/ returned the greeting (fake QA).` },
+              checks: [
                 {
-                  id: 'AC-2',
-                  met: true,
-                  evidence: `GET ${url}/health returned {"ok":true} (fake QA).`,
+                  criterion: 'AC-1',
+                  title: 'The home page greets the visitor',
+                  steps: [
+                    { do: 'goto', path: '/' },
+                    { do: 'expectText', text: 'Hello from PixelAtelier' },
+                  ],
+                },
+                {
+                  criterion: 'AC-2',
+                  title: 'The health check answers',
+                  steps: [
+                    {
+                      do: 'request',
+                      method: 'GET',
+                      path: '/health',
+                      status: 200,
+                      contains: '"ok":true',
+                    },
+                  ],
                 },
               ],
             },

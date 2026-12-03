@@ -10,6 +10,14 @@ import type { PortAllocator } from './ports.js';
 export const previewName = (runId: string) => `pa-preview-${runId.toLowerCase()}`;
 
 /**
+ * Where the orchestrator itself reaches an app, for QA evidence: the loopback address for local
+ * processes (\`localhost\` may resolve to IPv6 while the app listens on IPv4), else the public URL.
+ */
+export function checkUrl(kind: ContainerManager['kind'], url: string, port: number): string {
+  return kind === 'docker' ? url : `http://127.0.0.1:${String(port)}`;
+}
+
+/**
  * The app under review, running for the release gate (FR-014). Started at the end of review,
  * removed as soon as the run leaves the release gate.
  */
@@ -31,7 +39,10 @@ export class PreviewService implements LifecycleHook {
     manifest: AppManifest;
     env: Record<string, string>;
     signal: AbortSignal;
-  }): Promise<{ ok: true; url: string; port: number } | { ok: false; reason: string }> {
+  }): Promise<
+    | { ok: true; url: string; port: number; internalUrl: string; checkUrl: string }
+    | { ok: false; reason: string }
+  > {
     const { store, bus, ports, containers } = this.deps;
     const name = previewName(o.run.id);
     const port = await ports.acquire(`preview:${o.run.id}`);
@@ -60,7 +71,12 @@ export class PreviewService implements LifecycleHook {
     await store.updateRun(o.run.id, { previewPort: port });
     const url = `http://${this.deps.publicHost}:${String(port)}`;
     await bus.emit('preview.ready', { url, port }, { runId: o.run.id, projectId: o.run.projectId });
-    return { ok: true, url, port };
+    // What agents use: on Docker they reach the app by name on the apps network.
+    const internalUrl =
+      containers.kind === 'docker'
+        ? `http://${name}:${String(o.manifest.port)}`
+        : `http://127.0.0.1:${String(port)}`;
+    return { ok: true, url, port, internalUrl, checkUrl: checkUrl(containers.kind, url, port) };
   }
 
   async stop(runId: string): Promise<void> {

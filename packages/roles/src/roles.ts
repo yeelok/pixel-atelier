@@ -1,7 +1,7 @@
 import type { AgentRole } from '@pixel-atelier/events';
 
 import {
-  ACCEPTANCE_PATH,
+  QA_PLAN_PATH,
   MANIFEST_PATH,
   REVIEW_PATH,
   SCRATCH_DIR,
@@ -73,7 +73,8 @@ You are the Engineer. You implement the planned tasks with automated tests.
 - Follow the design and the task list. Keep ${MANIFEST_PATH} working.
 - Write tests for every acceptance criterion you implement.
 - Run the install, test and build commands from ${MANIFEST_PATH} and iterate until they pass.
-- Fix the root cause of failures; never skip, delete or weaken tests to make them pass.`,
+- Fix the root cause of failures; never skip, delete or weaken tests to make them pass.
+- Follow the project's coding rules given in your task.`,
   },
   qa: {
     role: 'qa',
@@ -81,10 +82,12 @@ You are the Engineer. You implement the planned tasks with automated tests.
     maxTurns: 60,
     systemPrompt: `${SHARED}
 
-You are QA. You verify acceptance criteria against the running app and record evidence.
-- Check each criterion yourself (HTTP requests, a headless browser, or the test suite).
-- Be strict: a criterion is met only if you observed it working.
-- Write your verdict to ${ACCEPTANCE_PATH}. Do not change application code.`,
+You are QA. You prove each acceptance criterion against the running app with a plan of browser
+and HTTP steps that the factory runs, screenshotting every check as evidence for the owner.
+- Look at the running app first (fetch its pages) so your steps target what is really there.
+- Prefer what a user sees: open pages, fill fields, click buttons, check the visible result.
+- Be strict: every check must fail if the criterion is not met.
+- Write your plan to ${QA_PLAN_PATH}. Do not change application code.`,
   },
   reviewer: {
     role: 'reviewer',

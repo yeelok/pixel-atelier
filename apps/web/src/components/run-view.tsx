@@ -46,6 +46,7 @@ import {
   type GateStage,
 } from '@/lib/stages';
 
+import { EvidenceView, evidenceSummary, parseEvidence } from './evidence';
 import { useFactory } from './factory-context';
 import { DiffView, DocReview, Markdown, type Comments, type Finding } from './review';
 import { Badge, Button, Card, CardHeader, CardTitle, Empty, ErrorText, Textarea } from './ui';
@@ -288,14 +289,84 @@ function NeedsYou({
       </Notice>
     );
   }
-  if (run.stage === 'done') {
-    return (
-      <Notice tone="good" title="Shipped">
-        <p>The app is deployed and passed its acceptance check. See Apps for its address.</p>
-      </Notice>
-    );
-  }
+  if (run.stage === 'done') return <Report run={run} />;
   return null;
+}
+
+/** The final report of a shipped run: the live app and QA's evidence against it. */
+function Report({ run }: { run: RunDetailDto }) {
+  const live = [...run.artifacts]
+    .reverse()
+    .find((a) => a.kind === 'evidence' && a.stage === 'deploy');
+  const preview = latest(run.artifacts, 'evidence');
+  const shown = live ?? preview;
+  const content = useArtifacts(run.id, shown ? [shown.id] : []);
+  const report = parseEvidence(content[shown?.id ?? '']);
+  const failed = report?.checks.some((c) => c.status === 'failed') ?? false;
+  return (
+    <Card className="border-good/50" data-testid="run-report">
+      <CardHeader className="bg-good/10">
+        <CardTitle>Shipped</CardTitle>
+        {report && (
+          <span className={cn('text-xs', failed ? 'text-bad' : 'text-fg-muted')}>
+            {evidenceSummary(report)}
+          </span>
+        )}
+      </CardHeader>
+      <div className="space-y-4 p-4">
+        <div className="grid gap-3 sm:grid-cols-4">
+          <Fact label="App">
+            {report?.target === 'live' ? (
+              <a
+                href={report.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-accent hover:underline"
+              >
+                Open the live app <ExternalLink size={12} aria-hidden />
+              </a>
+            ) : (
+              <span className="text-fg-muted">See Apps</span>
+            )}
+          </Fact>
+          <Fact label="Tests">
+            {run.tests ? (
+              <span className={run.tests.failed ? 'text-bad' : 'text-good'}>
+                {run.tests.passed} passed
+                {run.tests.failed ? `, ${String(run.tests.failed)} failed` : ''}
+              </span>
+            ) : (
+              '—'
+            )}
+          </Fact>
+          <Fact label="Code">
+            {run.prUrl ? (
+              <a
+                href={run.prUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-accent hover:underline"
+              >
+                Pull request <GitPullRequest size={12} aria-hidden />
+              </a>
+            ) : (
+              <span className="text-fg-muted">Reviewed by the team</span>
+            )}
+          </Fact>
+          <Fact label="Spent">
+            {formatCost(run.usage.costUsd)} · {formatDuration(run.usage.durationMs)}
+          </Fact>
+        </div>
+        {report ? (
+          <EvidenceView runId={run.id} report={report} />
+        ) : shown ? (
+          <p className="text-sm text-fg-muted">Loading the evidence…</p>
+        ) : (
+          <p className="text-sm text-fg-muted">This run has no QA evidence.</p>
+        )}
+      </div>
+    </Card>
+  );
 }
 
 function Notice({
@@ -397,9 +468,12 @@ function GatePanel({
       const start = [...a].reverse().find((x) => x.kind === 'design' && x.title === 'Design');
       return start ? a.filter((x) => x.stage === 'design' && x.createdAt >= start.createdAt) : [];
     }
-    return [latest(a, 'diff'), latest(a, 'review'), latest(a, 'tests')].filter(
-      (x) => x !== undefined,
-    );
+    return [
+      latest(a, 'evidence'),
+      latest(a, 'diff'),
+      latest(a, 'review'),
+      latest(a, 'tests'),
+    ].filter((x) => x !== undefined);
   }, [run.artifacts, gate]);
   const content = useArtifacts(
     run.id,
@@ -424,6 +498,9 @@ function GatePanel({
 
   const review = parseFindings(content[latest(shown, 'review')?.id ?? '']);
   const diff = latest(shown, 'diff');
+  const evidence = parseEvidence(content[latest(shown, 'evidence')?.id ?? '']);
+  const [showCode, setShowCode] = useState(false);
+  const check = run.gateChecks[gate];
 
   return (
     <Card className="border-gate/50" data-testid="gate-panel">
@@ -433,10 +510,32 @@ function GatePanel({
           {gate === 'design' && 'Review the design and tech stack'}
           {gate === 'release' && 'Review the release'}
         </CardTitle>
-        <span className="text-xs text-fg-muted">Hover a block or line to comment</span>
+        <span className="text-xs text-fg-muted">
+          {gate === 'release'
+            ? 'Check the evidence and the app'
+            : 'Hover a block or line to comment'}
+        </span>
       </CardHeader>
       <div className="space-y-6 p-4">
+        {check?.askOwner && check.reasons.length > 0 && (
+          <section aria-label="Why you're asked" className="rounded-md bg-gate/10 p-3 text-sm">
+            <p className="mb-1 font-medium">Why you&apos;re asked</p>
+            <ul className="list-disc space-y-0.5 pl-5">
+              {check.reasons.map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         {gate === 'release' && <ReleaseFacts run={run} />}
+        {gate === 'release' && evidence && (
+          <section>
+            <h3 className="mb-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+              QA evidence
+            </h3>
+            <EvidenceView runId={run.id} report={evidence} />
+          </section>
+        )}
         {gate !== 'release' &&
           shown.map((a) => (
             <section key={a.id}>
@@ -454,13 +553,32 @@ function GatePanel({
               )}
             </section>
           ))}
-        {gate === 'release' && diff && (
+        {gate === 'release' && review.summary && (
           <section>
             <h3 className="mb-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">
-              Code changes and review
+              Code review
             </h3>
-            {review.summary && <p className="mb-3 text-sm">{review.summary}</p>}
-            {content[diff.id] ? (
+            <p className="text-sm">{review.summary}</p>
+          </section>
+        )}
+        {gate === 'release' && diff && (
+          <section>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={showCode}
+              onClick={() => {
+                setShowCode((v) => !v);
+              }}
+            >
+              <ChevronDown
+                size={14}
+                aria-hidden
+                className={cn('transition-transform', !showCode && '-rotate-90')}
+              />
+              {showCode ? 'Hide code changes' : 'Show code changes'}
+            </Button>
+            {!showCode ? null : content[diff.id] ? (
               <DiffView
                 artifactId={diff.id}
                 content={content[diff.id]?.content ?? ''}
@@ -729,6 +847,16 @@ function StepDetail({
 
 function ArtifactBody({ artifact }: { artifact: ArtifactDto }) {
   switch (artifact.kind) {
+    case 'evidence': {
+      const report = parseEvidence(artifact);
+      return report ? (
+        <EvidenceView runId={artifact.runId} report={report} />
+      ) : (
+        <pre className="max-h-96 overflow-auto rounded bg-muted p-3 font-mono text-xs">
+          {pretty(artifact.content)}
+        </pre>
+      );
+    }
     case 'spec':
     case 'design':
     case 'plan':

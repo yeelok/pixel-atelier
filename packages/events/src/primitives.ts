@@ -54,6 +54,8 @@ export const ArtifactKind = z.enum([
   'review',
   'tests',
   'acceptance',
+  /** QA checks run in a browser against the app, with screenshots (preview, then live). */
+  'evidence',
   'log',
 ]);
 export type ArtifactKind = z.infer<typeof ArtifactKind>;

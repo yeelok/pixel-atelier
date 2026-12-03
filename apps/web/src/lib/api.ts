@@ -7,11 +7,13 @@ import {
   ProjectDto,
   RunDetailDto,
   RunDto,
+  SettingsDto,
   UsageDto,
   type CreateProjectRequest,
   type CreateRunRequest,
   type Gate,
   type GateDecisionRequest,
+  type SettingsInput,
 } from '@pixel-atelier/events';
 import { z } from 'zod';
 
@@ -70,6 +72,12 @@ export const api = {
   stop: (runId: string) => request(RunDto, `/runs/${runId}/stop`, post({})),
   projects: () => request(z.array(ProjectDto), '/projects'),
   createProject: (body: CreateProjectRequest) => request(ProjectDto, '/projects', post(body)),
+  deleteProject: (id: string) => request(z.null(), `/projects/${id}`, { method: 'DELETE' }),
+  settings: () => request(SettingsDto, '/settings'),
+  saveSettings: (body: SettingsInput) =>
+    request(SettingsDto, '/settings', { method: 'PUT', body: JSON.stringify(body) }),
+  /** A QA screenshot, served by the orchestrator. */
+  evidenceUrl: (runId: string, file: string) => `/api/runs/${runId}/evidence/${file}`,
   agents: () => request(z.array(AgentDto), '/agents'),
   usage: () => request(UsageDto, '/usage'),
   deployments: () => request(z.array(DeploymentDto), '/deployments'),

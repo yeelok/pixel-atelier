@@ -115,6 +115,36 @@ export class Store {
     await this.db.update(projects).set(patch).where(eq(projects.id, id));
   }
 
+  /** Remove a project and everything the factory recorded about it. Returns its run ids. */
+  async deleteProject(id: string): Promise<string[]> {
+    return this.db.transaction(async (tx) => {
+      const runIds = (
+        await tx.select({ id: runs.id }).from(runs).where(eq(runs.projectId, id))
+      ).map((r) => r.id);
+      if (runIds.length > 0) {
+        await tx.delete(events).where(inArray(events.runId, runIds));
+        await tx.delete(notifications).where(inArray(notifications.runId, runIds));
+        await tx.delete(artifacts).where(inArray(artifacts.runId, runIds));
+        await tx.delete(gates).where(inArray(gates.runId, runIds));
+        await tx.delete(deployments).where(eq(deployments.projectId, id));
+        await tx.delete(ports).where(
+          inArray(
+            ports.owner,
+            runIds.map((r) => `preview:${r}`),
+          ),
+        );
+        for (const r of runIds) await tx.delete(kv).where(sql`${kv.key} like ${`%${r}%`}`);
+        await tx.delete(runs).where(eq(runs.projectId, id));
+      }
+      await tx.delete(deployments).where(eq(deployments.projectId, id));
+      await tx.delete(ports).where(eq(ports.owner, `app:${id}`));
+      await tx.delete(secrets).where(eq(secrets.projectId, id));
+      await tx.delete(events).where(eq(events.projectId, id));
+      await tx.delete(projects).where(eq(projects.id, id));
+      return runIds;
+    });
+  }
+
   // ---------- runs ----------
 
   async createRun(input: {

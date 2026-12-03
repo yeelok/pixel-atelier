@@ -164,6 +164,7 @@ stateDiagram-v2
 - **Build** is the "until green" loop (FR-016): Engineer and QA agents iterate inside the runner until tests pass, bounded only by the watchdog (FR-018).
 - **Done** requires the spec's acceptance criteria to be checked off with evidence: test names, screenshots (FR-020).
 - Gate rejections carry the owner's inline comments back into the stage prompt.
+- Gates ask the owner only when it matters (FR-027, ADR-0007): an `auto` gate approves itself unless the stage's agent or a factory rule says a human should decide. Review runs QA's plan in the orchestrator's headless Chromium against the preview, and Deploy runs it again against the live app; the screenshots and responses are the evidence the owner reviews (FR-028).
 - **Failed** is terminal: the owner stopped a paused run instead of resuming it. It raises a "run failed" notification (FR-019).
 
 ---

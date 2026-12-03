@@ -144,13 +144,91 @@ export const TestSummary = z.object({
 });
 export type TestSummary = z.infer<typeof TestSummary>;
 
+/** Whether a gate needs the owner, as judged when its stage finished. */
+export const GateCheck = z.object({
+  askOwner: z.boolean(),
+  reasons: z.array(z.string()).default([]),
+});
+export type GateCheck = z.infer<typeof GateCheck>;
+
 export const RunDetailDto = RunDto.extend({
   project: ProjectDto,
   gates: z.array(GateDto),
   artifacts: z.array(ArtifactDto.omit({ content: true })),
   tests: TestSummary.nullable(),
+  /** Each gate's check, once its stage has finished. */
+  gateChecks: z.partialRecord(Gate, GateCheck).default({}),
 });
+
+// ---------- QA evidence ----------
+
+/** One step of a QA check, as run: what was done (input) and whether it held. */
+export const EvidenceStep = z.object({
+  text: z.string(),
+  ok: z.boolean(),
+  error: z.string().optional(),
+  /** The response, for HTTP requests (output). */
+  output: z.string().optional(),
+});
+
+export const EvidenceCheck = z.object({
+  criterion: z.string(),
+  /** The criterion's text from the spec. */
+  text: z.string().default(''),
+  title: z.string(),
+  status: z.enum(['passed', 'failed', 'not_checked']),
+  steps: z.array(EvidenceStep).default([]),
+  /** Screenshots, as file names under the run's evidence. */
+  shots: z.array(z.object({ file: z.string(), caption: z.string() })).default([]),
+  /** Why it was not checked automatically, or what went wrong. */
+  note: z.string().optional(),
+});
+export type EvidenceCheck = z.infer<typeof EvidenceCheck>;
+
+/** The content of an `evidence` artifact. */
+export const EvidenceReport = z.object({
+  target: z.enum(['preview', 'live']),
+  url: z.string(),
+  checks: z.array(EvidenceCheck),
+});
+export type EvidenceReport = z.infer<typeof EvidenceReport>;
 export type RunDetailDto = z.infer<typeof RunDetailDto>;
+
+// ---------- Settings ----------
+
+/** The stages whose agent model can be chosen. */
+export const ModelStage = z.enum(['spec', 'design', 'build', 'review', 'qa']);
+export type ModelStage = z.infer<typeof ModelStage>;
+
+/** A Claude model alias or id for `claude --model`, or null for the CLI's default. */
+export const ModelChoice = z
+  .string()
+  .trim()
+  .regex(/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/, 'not a model name')
+  .nullable();
+
+/** "auto": the factory asks the owner only when the gate's check says so. */
+export const GatePolicy = z.enum(['auto', 'always']);
+export type GatePolicy = z.infer<typeof GatePolicy>;
+
+export const SettingsDto = z.object({
+  models: z.partialRecord(ModelStage, ModelChoice).default({}),
+  gates: z
+    .object({
+      spec: GatePolicy.default('auto'),
+      design: GatePolicy.default('auto'),
+      release: GatePolicy.default('auto'),
+    })
+    .prefault({}),
+  rules: z
+    .object({
+      /** Agents write no comments in code; review sends back any that appear. */
+      noComments: z.boolean().default(true),
+    })
+    .prefault({}),
+});
+export type SettingsDto = z.infer<typeof SettingsDto>;
+export type SettingsInput = z.input<typeof SettingsDto>;
 
 // ---------- Notifications (FR-019) ----------
 

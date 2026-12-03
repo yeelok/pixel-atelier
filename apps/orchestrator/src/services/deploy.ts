@@ -7,12 +7,13 @@ import type { ProjectRow, RunRow, Store } from '../db/store.js';
 import type { EventBus } from '../events/bus.js';
 import { waitHealthy, type ContainerManager } from '../sandbox/containers.js';
 import type { GitService } from '../workspace/git.js';
+import { checkUrl } from './preview.js';
 import type { PortAllocator } from './ports.js';
 
 export const appName = (slug: string) => `pa-app-${slug}`;
 
 export type DeployResult =
-  | { ok: true; url: string; port: number; internalUrl: string; commit: string }
+  | { ok: true; url: string; port: number; internalUrl: string; checkUrl: string; commit: string }
   | { ok: false; reason: string };
 
 /**
@@ -93,6 +94,13 @@ export class DeployService {
       containers.kind === 'docker'
         ? `http://${name}:${String(o.manifest.port)}`
         : `http://127.0.0.1:${String(port)}`;
-    return { ok: true, url, port, internalUrl, commit };
+    return {
+      ok: true,
+      url,
+      port,
+      internalUrl,
+      checkUrl: checkUrl(containers.kind, url, port),
+      commit,
+    };
   }
 }

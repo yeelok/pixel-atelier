@@ -3,10 +3,11 @@ import type {
   Gate,
   GateDecisionRequest,
   NotificationKind,
+  SettingsDto,
   Stage,
   WorkStage,
 } from '@pixel-atelier/events';
-import { GateDecisionRequest as GateDecisionSchema } from '@pixel-atelier/events';
+import { GateCheck, GateDecisionRequest as GateDecisionSchema } from '@pixel-atelier/events';
 import { transition } from 'xstate';
 
 import type { ProjectRow, RunRow, Store } from '../db/store.js';
@@ -65,10 +66,17 @@ export type EngineDeps = {
   usage: UsageState;
   watchdog: Watchdog;
   hooks?: LifecycleHook[];
+  /** Gate policies; without them every gate waits for the owner. */
+  settings?: { get(): Promise<SettingsDto> };
   concurrency: number;
   log: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
   now?: () => Date;
 };
+
+const GATE_LABEL: Record<Gate, string> = { spec: 'Spec', design: 'Design', release: 'Release' };
+
+/** Where a stage leaves its gate's check (written by the executor, read when the gate opens). */
+export const gateCheckKey = (runId: string, gate: Gate) => `gate-check:${runId}:${gate}`;
 
 const NOTIFY_TITLE: Partial<Record<Stage, (r: RunRow) => [NotificationKind, string]>> = {
   gate_spec: (r) => ['gate_ready', `Spec ready for review: ${r.title}`],
@@ -249,18 +257,19 @@ export class PipelineEngine {
         resumeStage: to === 'paused' ? next.context.resumeTo : null,
         pausedReason: to === 'paused' ? next.context.pausedReason : null,
       });
-      await this.onEnter(run, from, to, pending);
-      pending = to === 'queued' ? { type: 'START' } : null;
+      const auto = await this.onEnter(run, from, to, pending);
+      pending = to === 'queued' ? { type: 'START' } : auto ? { type: 'APPROVE' } : null;
     }
     return run;
   }
 
+  /** Side effects of entering a stage. True when a gate approved itself (no owner needed). */
   private async onEnter(
     run: RunRow,
     from: Stage,
     to: Stage,
     event: RunMachineEvent,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { store, bus, queue } = this.deps;
     const ctx = { runId: run.id, projectId: run.projectId };
     const reason =
@@ -283,13 +292,28 @@ export class PipelineEngine {
     }
 
     const gate = GATE_OF_STAGE[to];
+    let auto = false;
+    let asked: GateCheck | null = null;
     if (gate) {
-      await store.openGate(run.id, gate);
+      const opened = await store.openGate(run.id, gate);
       await bus.emit('gate.opened', { gate }, ctx);
+      const decision = await this.gateDecision(run, gate);
+      if (decision.auto) {
+        const comment = `Approved automatically: ${decision.why}`;
+        await store.decideGate(opened.id, 'approved', comment, []);
+        await bus.emit('gate.decided', { gate, decision: 'approved', comment, auto: true }, ctx);
+        auto = true;
+      } else {
+        asked = decision.check;
+      }
     }
 
     const notify = NOTIFY_TITLE[to];
-    if (notify) {
+    if (auto) {
+      // Nothing for the owner to do.
+    } else if (gate && asked?.reasons[0]) {
+      await this.notify(run.id, 'gate_ready', `${GATE_LABEL[gate]} needs you: ${asked.reasons[0]}`);
+    } else if (notify) {
       const [kind, title] = notify(run);
       await this.notify(run.id, kind, title);
     } else if (to === 'paused') {
@@ -307,6 +331,30 @@ export class PipelineEngine {
         this.deps.log('error', 'lifecycle hook failed', { runId: run.id, err: String(err) });
       }
     }
+    return auto;
+  }
+
+  /**
+   * Whether a gate can approve itself: its policy is "auto", its stage's check found nothing
+   * that needs the owner, and the owner has not sent this gate back during the run.
+   */
+  private async gateDecision(
+    run: RunRow,
+    gate: Gate,
+  ): Promise<{ auto: true; why: string } | { auto: false; check: GateCheck | null }> {
+    const { store, settings } = this.deps;
+    const check = GateCheck.safeParse(await store.getKv(gateCheckKey(run.id, gate)));
+    const found = check.success ? check.data : null;
+    if (!settings || (await settings.get()).gates[gate] !== 'auto')
+      return { auto: false, check: found };
+    if (!found || found.askOwner) return { auto: false, check: found };
+    const rejected = (await store.listGates(run.id)).some(
+      (g) => g.gate === gate && g.status === 'rejected',
+    );
+    if (rejected) {
+      return { auto: false, check: { askOwner: true, reasons: ['You sent this back before'] } };
+    }
+    return { auto: true, why: found.reasons.join('; ') || 'nothing needs your review' };
   }
 
   private async notify(runId: string | null, kind: NotificationKind, title: string): Promise<void> {

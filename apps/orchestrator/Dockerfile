@@ -14,8 +14,11 @@ FROM ${NODE_IMAGE}
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git openssh-client \
  && rm -rf /var/lib/apt/lists/*
-ENV NODE_ENV=production
+ENV NODE_ENV=production PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=build --chown=node:node /app /app
+# Headless Chromium for QA evidence (screenshots of the app under test).
+RUN /app/apps/orchestrator/node_modules/.bin/playwright-core install --with-deps chromium \
+ && rm -rf /var/lib/apt/lists/*
 # Same uid as the runner containers so both can write run workspaces.
 USER node
 WORKDIR /app/apps/orchestrator

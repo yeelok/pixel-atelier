@@ -18,6 +18,13 @@ async function events(request: APIRequestContext, id: string): Promise<EventRow[
   return (await res.json()) as EventRow[];
 }
 
+async function expectScreenshot(img: ReturnType<Page['getByRole']>): Promise<void> {
+  await expect(img).toBeVisible();
+  await expect
+    .poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+}
+
 async function approve(page: Page, heading: string, button: string): Promise<void> {
   const panel = page.getByTestId('gate-panel');
   await expect(panel.getByText(heading)).toBeVisible({ timeout: 60_000 });
@@ -27,6 +34,17 @@ async function approve(page: Page, heading: string, button: string): Promise<voi
 
 test('a run goes from idea to deployed app through all three gates', async ({ page, request }) => {
   await page.goto('/');
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 });
+  // S opens the settings: ask the owner at every gate for this run.
+  await page.keyboard.press('s');
+  const settings = page.getByTestId('panel-settings');
+  for (const gate of ['Spec gate', 'Design gate', 'Release gate']) {
+    await settings.getByLabel(gate).selectOption({ label: 'Always ask me' });
+  }
+  await settings.getByRole('button', { name: 'Save' }).click();
+  await expect(settings.getByText('Saved')).toBeVisible();
+  await page.keyboard.press('Escape');
+
   await page.getByRole('button', { name: 'New run' }).click();
   await page.getByLabel('Title').fill(TITLE);
   await page.getByLabel('Idea').fill('A page that lists recipes.');
@@ -68,9 +86,21 @@ test('a run goes from idea to deployed app through all three gates', async ({ pa
   const previewUrl = await panel.getByRole('link', { name: 'Open app' }).getAttribute('href');
   expect(previewUrl).toMatch(/^http:\/\/127\.0\.0\.1:422\d\d/);
   expect(await (await request.get(previewUrl ?? '')).text()).toContain('Hello from PixelAtelier');
+  // QA's evidence comes first, with screenshots; the code is one click away.
+  const evidence = panel.getByTestId('evidence');
+  await expect(evidence).toContainText('2 of 2 shown working on the preview');
+  await expect(evidence.getByRole('listitem', { name: 'AC-2: Shown working' })).toContainText(
+    'HTTP 200',
+  );
+  await expectScreenshot(evidence.getByRole('img', { name: 'AC-1: Result' }));
+  await expect(panel.getByRole('button', { name: 'Show code changes' })).toBeVisible();
   await approve(page, 'Review the release', 'Approve and deploy');
 
   await expect(page.getByTestId('run-stage')).toHaveText('Done', { timeout: 90_000 });
+  // The final report shows the checks again, run against the live app.
+  await expect(drawer.getByTestId('run-report')).toContainText(
+    '2 of 2 shown working on the live app',
+  );
 
   // Close the drawer; the Apps panel lists the deployed app, and it serves the page.
   await drawer.getByRole('button', { name: 'Close', exact: true }).click();
@@ -152,6 +182,46 @@ test('projects: add one by name and start a change from it', async ({ page }) =>
   await expect(form.getByLabel('Repository')).toHaveCount(0);
   await app.selectOption({ label: 'Another repository…' });
   await expect(form.getByLabel('Repository')).toBeVisible();
+
+  // Delete the new project again, after saying what goes and what stays.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('p');
+  await panel.getByRole('button', { name: 'Delete E2E notes' }).click();
+  const confirm = panel.getByRole('group', { name: 'Delete E2E notes?' });
+  await expect(confirm).toContainText('Its runs, history, previews and evidence are removed');
+  await confirm.getByRole('button', { name: 'Delete project' }).click();
+  await expect(list.getByRole('listitem').filter({ hasText: 'E2E notes' })).toHaveCount(0);
+});
+
+test('a routine run passes its gates on its own and reports with evidence', async ({
+  page,
+  request,
+}) => {
+  const auto = { spec: 'auto', design: 'auto', release: 'auto' };
+  expect((await request.put('/api/settings', { data: { gates: auto } })).ok()).toBe(true);
+  const res = await request.post('/api/runs', {
+    data: { title: 'E2E greeter', kind: 'greenfield', input: 'A page that says hello.' },
+  });
+  const id = ((await res.json()) as { id: string }).id;
+  await expect
+    .poll(
+      async () => {
+        const r = await request.get(`/api/runs/${id}`);
+        return ((await r.json()) as { stage: string }).stage;
+      },
+      { timeout: 120_000 },
+    )
+    .toBe('done');
+  const auto3 = (await events(request, id)).filter(
+    (e) => e.type === 'gate.decided' && (e.data as { auto?: boolean }).auto,
+  );
+  expect(auto3.map((e) => e.data.gate)).toEqual(['spec', 'design', 'release']);
+
+  await page.goto(`/runs/${id}`);
+  const report = page.getByTestId('run-report');
+  await expect(report).toContainText('2 of 2 shown working on the live app');
+  await expectScreenshot(report.getByRole('img', { name: 'AC-1: Result' }));
+  await expect(page.getByText('Approved automatically').first()).toBeAttached();
 });
 
 test('the dashboard fits a phone screen', async ({ page }) => {

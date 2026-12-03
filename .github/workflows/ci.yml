@@ -33,6 +33,8 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
+      # The orchestrator's QA evidence tests drive a real headless Chromium.
+      - run: pnpm --filter @pixel-atelier/orchestrator exec playwright-core install --with-deps chromium
       - run: pnpm test
       - run: pnpm build
 
