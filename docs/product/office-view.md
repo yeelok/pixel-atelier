@@ -53,7 +53,7 @@ What fits depends on the window. At 2000 × 1006 the hall gets a game corner and
 
 If the orchestrator can't be reached, the floor says so, and the named team is missing until it is back; the page keeps retrying and the team walks in by itself once it reconnects (S4-Q53).
 
-Background staff are scenery, not agents. They have no name tag, can't be selected, and never count in the status bar. They work and take breaks on their own seeded rhythm, wandering to the same coffee, sofas and windows as the agents.
+Background staff are scenery, not agents. They have no name tag, no monitor glow on their desk (S4-Q54), can't be selected, and never count in the status bar. They work and take breaks on their own seeded rhythm, wandering to the same coffee, sofas and windows as the agents.
 
 **Jobs as objects:** each job is a coloured **folder/ticket card**, one colour per project. When a stage hands off, an agent walks the folder to the next zone. Approval gates appear as a folder landing on *your* desk with a glow and a badge (FR-019).
 

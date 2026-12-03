@@ -835,6 +835,7 @@ export class OfficeRenderer {
         tag: { label, color: ROLE_COLOR[a.role] },
         deskBubble: visibleBubble(a, now),
         tool: a.tool,
+        glow: true,
         selected: this.selected?.kind === 'agent' && this.selected.id === a.id,
         dark,
       });
@@ -848,6 +849,8 @@ export class OfficeRenderer {
         tag: null,
         deskBubble: null,
         tool: null,
+        // Scenery: no monitor glow, which would read as a status and draw the eye.
+        glow: false,
         selected: false,
         dark,
       });
@@ -957,6 +960,8 @@ export class OfficeRenderer {
       tag: { label: string; color: number } | null;
       deskBubble: string | null;
       tool: string | null;
+      /** Light the desk with the monitor's glow while working (named agents only). */
+      glow: boolean;
       selected: boolean;
       dark: number;
     },
@@ -1014,7 +1019,7 @@ export class OfficeRenderer {
     }
 
     // Desk monitor glow: coloured by the tool in use while the person works.
-    const lit = m.atDesk && (o.status === 'working' || o.status === 'thinking');
+    const lit = o.glow && m.atDesk && (o.status === 'working' || o.status === 'thinking');
     v.glow.clear();
     if (lit) {
       const pulse = motion ? 0.85 + Math.sin(this.time * 3 + feet.x) * 0.15 : 1;
