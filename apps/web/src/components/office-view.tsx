@@ -1,6 +1,6 @@
 'use client';
 
-import type { FactoryEvent, ProjectDto, RunDto } from '@pixel-atelier/events';
+import type { FactoryEvent, RunDto } from '@pixel-atelier/events';
 import {
   ROLE_LABEL,
   ZONE_IDS,
@@ -23,6 +23,7 @@ import {
   Bell,
   CircleHelp,
   ExternalLink,
+  FolderKanban,
   LayoutList,
   ListChecks,
   Maximize,
@@ -42,7 +43,7 @@ import { cn } from '@/lib/cn';
 import { describeEvent } from '@/lib/describe';
 import { STAGE_LABEL, formatCost, isGate, stageTone } from '@/lib/stages';
 
-import { Deployments, Inbox, NewRunForm, RunList } from './dashboard';
+import { Deployments, Inbox, NewRunForm, Projects, RunList } from './dashboard';
 import { useFactory } from './factory-context';
 import { OpenRunProvider, RunLink } from './run-link';
 import { RunView } from './run-view';
@@ -91,6 +92,7 @@ const PANELS = {
   runs: { key: 'r', label: 'Runs', icon: ListChecks },
   inbox: { key: 'i', label: 'Inbox', icon: Bell },
   apps: { key: 'a', label: 'Apps', icon: AppWindow },
+  projects: { key: 'p', label: 'Projects', icon: FolderKanban },
   team: { key: 't', label: 'Team', icon: Users },
   log: { key: 'g', label: 'Log', icon: MessageSquareText },
   help: { key: '?', label: 'Help', icon: CircleHelp },
@@ -125,7 +127,6 @@ export function OfficeView() {
   const panel = isPanel(panelParam) ? panelParam : null;
   const openRunId = params.get('run');
 
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
   const [office, setOffice] = useState<OfficeState>(emptyOffice);
   const [sound, setSound] = useState(false);
   const [selected, setSelected] = useState<OfficeSelection | null>(null);
@@ -139,10 +140,7 @@ export function OfficeView() {
     setSound(load(SOUND_KEY) === 'on');
   }, []);
 
-  const { agents, runs, usage, deployments, subscribe, refresh } = factory;
-  useEffect(() => {
-    void api.projects().then(setProjects, () => undefined);
-  }, [runs.length]);
+  const { projects, agents, runs, usage, deployments, subscribe, refresh } = factory;
 
   // Authoritative data from the API, keeping live-only details (bubbles, monitors).
   useEffect(() => {
@@ -298,6 +296,10 @@ export function OfficeView() {
               <PanelBody
                 panel={panel}
                 office={office}
+                projectId={params.get('project')}
+                onNewRun={(id) => {
+                  setParams({ panel: 'new', project: id });
+                }}
                 onFollow={(id) => {
                   setFollow(id);
                   setSelected({ kind: 'agent', id });
@@ -702,15 +704,22 @@ function Stat({ label, value, tone }: { label: string; value: number; tone: stri
 function PanelBody({
   panel,
   office,
+  projectId,
+  onNewRun,
   onFollow,
 }: {
   panel: PanelId;
   office: OfficeState;
+  /** The project to change, when the New run panel was opened from Projects. */
+  projectId: string | null;
+  onNewRun: (projectId: string) => void;
   onFollow: (id: string) => void;
 }) {
   switch (panel) {
     case 'new':
-      return <NewRunForm />;
+      return <NewRunForm key={projectId ?? ''} projectId={projectId} />;
+    case 'projects':
+      return <Projects onNewRun={onNewRun} />;
     case 'runs':
       return <RunList />;
     case 'inbox':

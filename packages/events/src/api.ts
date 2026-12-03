@@ -27,9 +27,24 @@ export const ProjectDto = z.object({
   color: z.string(),
   repoUrl: z.string().nullable(),
   gitProvider: z.string(),
+  /** The factory has its code: a repository, or a local copy from an earlier run. */
+  hasCode: z.boolean().default(false),
   createdAt: z.iso.datetime(),
 });
 export type ProjectDto = z.infer<typeof ProjectDto>;
+
+/** A git URL the factory can clone over SSH or HTTPS. */
+const RepoUrl = z
+  .string()
+  .trim()
+  .regex(/^(git@[^:\s]+:\S+|ssh:\/\/\S+|https:\/\/\S+)$/, 'not a git URL');
+
+/** Add a project by name, with an existing repository or none (one is made on its first run). */
+export const CreateProjectRequest = z.object({
+  name: z.string().trim().min(1).max(100),
+  repoUrl: RepoUrl.optional(),
+});
+export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 // ---------- Runs ----------
 

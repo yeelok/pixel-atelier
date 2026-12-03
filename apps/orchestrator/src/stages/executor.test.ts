@@ -132,4 +132,78 @@ describe('factory end to end (fake agents)', () => {
     const detail = res.json<RunDetailDto>();
     expect(detail.gates.map((g) => g.status)).toEqual(['approved', 'approved', 'approved']);
   }, 60_000);
+
+  const approveAll = async (id: string) => {
+    for (const gate of ['spec', 'design', 'release'] as const) {
+      await settle();
+      await factory.engine.decideGate(id, gate, { decision: 'approved' });
+    }
+    await settle();
+  };
+
+  it('changes an app the factory keeps without a repository', async () => {
+    const [project] = await factory.store.listProjects();
+    if (!project) throw new Error('no project');
+    const listed = await factory.server.inject({ url: '/api/projects' });
+    expect(listed.json<{ id: string; hasCode: boolean }[]>()).toEqual([
+      expect.objectContaining({ id: project.id, hasCode: true }),
+    ]);
+    const mirror = factory.git.mirrorPath(project.id);
+    const before = await factory.git.tip(project.id, 'main');
+
+    const run = await factory.engine.createRun({
+      title: 'Wave back',
+      kind: 'feature',
+      input: 'Wave back at the visitor.',
+      projectId: project.id,
+    });
+    await approveAll(run.id);
+    expect(errors).toEqual([]);
+    expect(await stageOf(run.id)).toBe('done');
+    // Built on the app's own code, and merged back into it.
+    expect((await factory.store.getRun(run.id))?.baseCommit).toBe(before);
+    const after = await factory.git.tip(project.id, 'main');
+    expect(after).not.toBe(before);
+    execFileSync('git', ['--git-dir', mirror, 'merge-base', '--is-ancestor', before, after]);
+  }, 60_000);
+
+  it('adds a project by name and builds it as a new app', async () => {
+    const res = await factory.server.inject({
+      method: 'POST',
+      url: '/api/projects',
+      payload: { name: 'Recipe box' },
+    });
+    expect(res.statusCode).toBe(201);
+    const project = res.json<{ id: string; hasCode: boolean; repoUrl: string | null }>();
+    expect(project).toMatchObject({ hasCode: false, repoUrl: null });
+    expect(events.some((e) => e.type === 'project.created' && e.projectId === project.id)).toBe(
+      true,
+    );
+
+    // A change to an app with no code yet has nothing to work on.
+    const early = await factory.engine.createRun({
+      title: 'Add search',
+      kind: 'feature',
+      input: 'Search recipes.',
+      projectId: project.id,
+    });
+    await settle();
+    expect(await stageOf(early.id)).toBe('paused');
+    await factory.engine.stop(early.id);
+
+    const run = await factory.engine.createRun({
+      title: 'Recipe box',
+      kind: 'greenfield',
+      input: 'A page that lists recipes.',
+      projectId: project.id,
+    });
+    expect(run.projectId).toBe(project.id);
+    await approveAll(run.id);
+    expect(errors).toEqual([]);
+    expect(await stageOf(run.id)).toBe('done');
+    const after = (await factory.server.inject({ url: '/api/projects' })).json<
+      { id: string; hasCode: boolean }[]
+    >();
+    expect(after.find((p) => p.id === project.id)?.hasCode).toBe(true);
+  }, 60_000);
 });

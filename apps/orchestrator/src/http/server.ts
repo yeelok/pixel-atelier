@@ -1,4 +1,5 @@
 import {
+  CreateProjectRequest,
   CreateRunRequest,
   Gate,
   GateDecisionRequest,
@@ -17,6 +18,7 @@ import {
   gateDto,
   projectDto,
   runDto,
+  type ProjectRow,
   type Store,
 } from '../db/store.js';
 import type { EventBus } from '../events/bus.js';
@@ -35,6 +37,8 @@ export type ServerDeps = {
   concurrency: number;
   /** Host or IP used in preview and app URLs (NFR-012). */
   publicHost: string;
+  /** Whether the factory has a project's code (a local copy counts); default: it has a repo. */
+  hasCode?: (project: ProjectRow) => Promise<boolean>;
   /** Extra routes (secrets, deployments actions) registered by later services. */
   extend?: (app: FastifyInstance) => void;
   logger?: boolean;
@@ -65,7 +69,24 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   // ---------- projects ----------
 
-  app.get('/api/projects', async () => (await store.listProjects()).map(projectDto));
+  const hasCode = deps.hasCode ?? ((p: ProjectRow) => Promise.resolve(p.repoUrl !== null));
+  const project = async (p: ProjectRow) => projectDto(p, await hasCode(p));
+
+  app.get('/api/projects', async () => Promise.all((await store.listProjects()).map(project)));
+
+  app.post('/api/projects', async (req, reply) => {
+    const body = CreateProjectRequest.parse(req.body);
+    if (body.repoUrl && (await store.findProjectByRepo(body.repoUrl))) {
+      return reply.status(409).send({ error: 'a project already uses that repository' });
+    }
+    const row = await store.createProject({ name: body.name, repoUrl: body.repoUrl ?? null });
+    await deps.bus.emit(
+      'project.created',
+      { name: row.name, ...(row.repoUrl && { repoUrl: row.repoUrl }) },
+      { projectId: row.id },
+    );
+    return reply.status(201).send(await project(row));
+  });
 
   // ---------- runs ----------
 
@@ -85,13 +106,13 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const { id } = IdParams.parse(req.params);
     const run = await store.getRun(id);
     if (!run) throw new NotFoundError('run not found');
-    const project = await store.getProject(run.projectId);
-    if (!project) throw new NotFoundError('project not found');
+    const projectRow = await store.getProject(run.projectId);
+    if (!projectRow) throw new NotFoundError('project not found');
     const [gates, artifacts] = await Promise.all([store.listGates(id), store.listArtifacts(id)]);
     const testsArtifact = [...artifacts].reverse().find((a) => a.kind === 'tests');
     return {
       ...runDto(run, deps.publicHost),
-      project: projectDto(project),
+      project: await project(projectRow),
       gates: gates.map(gateDto),
       artifacts: artifacts.map((a) => ({
         id: a.id,

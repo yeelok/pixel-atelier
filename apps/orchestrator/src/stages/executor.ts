@@ -327,9 +327,16 @@ export class FactoryExecutor implements StageExecutor {
     const dir = join(this.deps.workspacesDir, run.id);
     if (await exists(join(dir, '.git'))) return dir;
     const { git, store } = this.deps;
-    if (run.kind === 'feature' || project.repoUrl) {
-      if (!project.repoUrl)
-        throw new Outcome({ type: 'pause', reason: 'Feature run without a repository URL' });
+    if (run.kind === 'feature' && !project.repoUrl) {
+      // A project kept only in the factory (built before GitHub was set up): work on its copy.
+      if (!(await git.hasMirror(project.id))) {
+        throw new Outcome({
+          type: 'pause',
+          reason:
+            'This project has no code yet: start a new app run on it, or give it a repository',
+        });
+      }
+    } else if (project.repoUrl) {
       if (!git.canUseRemote) {
         throw new Outcome({
           type: 'pause',
@@ -360,11 +367,13 @@ export class FactoryExecutor implements StageExecutor {
     return dir;
   }
 
-  /** Greenfield apps get their GitHub repo at Design (architecture §4). */
+  /**
+   * Projects without a repository get one on GitHub at Design (architecture §4): new apps, and
+   * apps kept only in the factory from before GitHub was set up (their history is pushed).
+   */
   private async ensureRemoteRepo(run: RunRow, project: ProjectRow): Promise<ProjectRow> {
     const { provider, git, store } = this.deps;
-    if (project.repoUrl || run.kind !== 'greenfield' || !provider || !git.canUseRemote)
-      return project;
+    if (project.repoUrl || !provider || !git.canUseRemote) return project;
     try {
       const repo = await provider.createRepo({ name: project.slug, description: run.title });
       await store.updateProject(project.id, {

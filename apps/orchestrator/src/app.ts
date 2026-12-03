@@ -261,6 +261,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     runtimeMode: runtime.mode,
     concurrency: config.concurrency,
     publicHost: config.publicHost,
+    hasCode: async (p) => p.repoUrl !== null || (await git.hasMirror(p.id)),
     extend: (app) => {
       secretRoutes(app, store, secrets);
     },

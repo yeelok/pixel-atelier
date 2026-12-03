@@ -90,6 +90,11 @@ export class GitService {
     );
   }
 
+  /** Whether the factory already has a copy of the project's code. */
+  async hasMirror(projectId: string): Promise<boolean> {
+    return this.exists(join(this.mirrorPath(projectId), 'HEAD'));
+  }
+
   /** Create the project's mirror: a clone of the remote, or a new repo with one commit. */
   async ensureMirror(
     projectId: string,

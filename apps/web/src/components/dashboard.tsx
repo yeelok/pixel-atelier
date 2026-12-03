@@ -1,6 +1,6 @@
 'use client';
 
-import type { RunDto, RunKind } from '@pixel-atelier/events';
+import type { ProjectDto, RunDto, RunKind } from '@pixel-atelier/events';
 import { ExternalLink, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -27,15 +27,25 @@ import {
 /** The classic list dashboard (`/dashboard`): every factory feature as plain cards. */
 export function Dashboard() {
   const { runs } = useFactory();
+  // "New run" on a project fills the form with it.
+  const [projectId, setProjectId] = useState<string | null>(null);
   return (
     <div className="space-y-6">
       <PipelineBoard runs={runs} />
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
-          <NewRunForm />
+          <div id="new-run">
+            <NewRunForm key={projectId ?? ''} projectId={projectId} />
+          </div>
           <RunList />
         </div>
         <div className="space-y-6">
+          <Projects
+            onNewRun={(id) => {
+              setProjectId(id);
+              document.getElementById('new-run')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          />
           <Inbox />
           <Team />
           <Deployments />
@@ -83,16 +93,38 @@ export function PipelineBoard({ runs }: { runs: RunDto[] }) {
   );
 }
 
-export function NewRunForm({ onCreated }: { onCreated?: (id: string) => void } = {}) {
+/** "Another repository": a feature run on a repo the factory hasn't seen yet. */
+const OTHER_REPO = 'other';
+
+/** A short label for where a project's code lives. */
+export function codeHome(p: ProjectDto): string {
+  if (p.repoUrl)
+    return p.repoUrl.replace(/^git@[^:]+:|^https:\/\/[^/]+\//, '').replace(/\.git$/, '');
+  return p.hasCode ? 'Kept in the factory' : 'No code yet';
+}
+
+export function NewRunForm({
+  onCreated,
+  projectId,
+}: { onCreated?: (id: string) => void; projectId?: string | null } = {}) {
   const router = useRouter();
   const openRun = useOpenRun();
-  const { refresh } = useFactory();
-  const [kind, setKind] = useState<RunKind>('greenfield');
+  const { projects, refresh } = useFactory();
+  const [kind, setKind] = useState<RunKind>(projectId ? 'feature' : 'greenfield');
   const [title, setTitle] = useState('');
   const [input, setInput] = useState('');
   const [repoUrl, setRepoUrl] = useState('');
+  // The app to change: a project id, or OTHER_REPO. Empty until projects load.
+  const [target, setTarget] = useState(projectId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const sorted = [...projects].sort((a, b) => a.name.localeCompare(b.name));
+  const chosen = target || (sorted[0]?.id ?? OTHER_REPO);
+  const project = projects.find((p) => p.id === chosen);
+  const change = kind === 'feature';
+  // A project with no code yet is built from scratch, as a new app in that project.
+  const fresh = change && project !== undefined && !project.hasCode;
 
   const submit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -100,10 +132,11 @@ export function NewRunForm({ onCreated }: { onCreated?: (id: string) => void } =
     setError(null);
     try {
       const run = await api.createRun({
-        kind,
+        kind: fresh ? 'greenfield' : kind,
         title: title.trim(),
         input: input.trim(),
-        ...(kind === 'feature' && repoUrl.trim() && { repoUrl: repoUrl.trim() }),
+        ...(change && project && { projectId: project.id }),
+        ...(change && !project && repoUrl.trim() && { repoUrl: repoUrl.trim() }),
       });
       await refresh();
       setBusy(false);
@@ -141,7 +174,7 @@ export function NewRunForm({ onCreated }: { onCreated?: (id: string) => void } =
                 kind === k ? 'bg-accent text-accent-fg' : 'hover:bg-muted',
               )}
             >
-              {k === 'greenfield' ? 'New app' : 'Change existing repo'}
+              {k === 'greenfield' ? 'New app' : 'Change an app'}
             </button>
           ))}
         </div>
@@ -152,9 +185,33 @@ export function NewRunForm({ onCreated }: { onCreated?: (id: string) => void } =
           void submit(e);
         }}
       >
+        {change && (
+          <div className="space-y-1.5">
+            <select
+              aria-label="App"
+              value={chosen}
+              onChange={(e) => {
+                setTarget(e.target.value);
+              }}
+              className="h-10 w-full rounded-md border border-line bg-bg px-2 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {sorted.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {codeHome(p)}
+                </option>
+              ))}
+              <option value={OTHER_REPO}>Another repository…</option>
+            </select>
+            {fresh && (
+              <p className="text-xs text-fg-muted">
+                This project has no code yet, so the team builds it from scratch.
+              </p>
+            )}
+          </div>
+        )}
         <Input
           aria-label="Title"
-          placeholder={kind === 'greenfield' ? 'Name, e.g. "Recipe box"' : 'Ticket title'}
+          placeholder={change ? 'Ticket title' : 'Name, e.g. "Recipe box"'}
           value={title}
           maxLength={200}
           required
@@ -162,7 +219,7 @@ export function NewRunForm({ onCreated }: { onCreated?: (id: string) => void } =
             setTitle(e.target.value);
           }}
         />
-        {kind === 'feature' && (
+        {change && !project && (
           <Input
             aria-label="Repository"
             placeholder="git@github.com:you/app.git"
@@ -174,11 +231,11 @@ export function NewRunForm({ onCreated }: { onCreated?: (id: string) => void } =
           />
         )}
         <Textarea
-          aria-label={kind === 'greenfield' ? 'Idea' : 'Ticket'}
+          aria-label={change ? 'Ticket' : 'Idea'}
           placeholder={
-            kind === 'greenfield'
-              ? 'Describe the app: who it is for, what it should do…'
-              : 'Paste the ticket: what should change and why…'
+            change
+              ? 'Paste the ticket: what should change and why…'
+              : 'Describe the app: who it is for, what it should do…'
           }
           rows={5}
           value={input}
@@ -199,6 +256,144 @@ export function NewRunForm({ onCreated }: { onCreated?: (id: string) => void } =
           </Button>
         </div>
       </form>
+    </Card>
+  );
+}
+
+/**
+ * Your projects, and a form to add one by name, with an existing repository or none (the
+ * factory makes one on GitHub on its first run, when GitHub is set up).
+ */
+export function Projects({ onNewRun }: { onNewRun?: (projectId: string) => void }) {
+  const { projects, runs, deployments, refresh } = useFactory();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [repoUrl, setRepoUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const add = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.createProject({
+        name: name.trim(),
+        ...(repoUrl.trim() && { repoUrl: repoUrl.trim() }),
+      });
+      await refresh();
+      setName('');
+      setRepoUrl('');
+      setAdding(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    setBusy(false);
+  };
+
+  const sorted = [...projects].sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Projects</CardTitle>
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-expanded={adding}
+          onClick={() => {
+            setAdding((v) => !v);
+          }}
+        >
+          <Plus size={14} aria-hidden />
+          Add project
+        </Button>
+      </CardHeader>
+      {adding && (
+        <form
+          className="space-y-2 border-b border-line p-4"
+          onSubmit={(e) => {
+            void add(e);
+          }}
+        >
+          <Input
+            aria-label="Project name"
+            placeholder='Name, e.g. "Recipe box"'
+            value={name}
+            maxLength={100}
+            required
+            onChange={(e) => {
+              setName(e.target.value);
+            }}
+          />
+          <Input
+            aria-label="Repository (optional)"
+            placeholder="Existing repo (optional): git@github.com:you/app.git"
+            value={repoUrl}
+            onChange={(e) => {
+              setRepoUrl(e.target.value);
+            }}
+          />
+          <p className="text-xs text-fg-muted">
+            Leave the repository empty for a new app: the factory creates one on its first run.
+          </p>
+          <div className="flex items-center justify-between gap-3">
+            <ErrorText error={error} />
+            <Button type="submit" size="sm" disabled={busy || !name.trim()} className="ml-auto">
+              {busy ? 'Adding…' : 'Add'}
+            </Button>
+          </div>
+        </form>
+      )}
+      {sorted.length === 0 ? (
+        <Empty>No projects yet. Add one, or start a new app.</Empty>
+      ) : (
+        <ul className="divide-y divide-line" aria-label="Projects">
+          {sorted.map((p) => {
+            const own = runs.filter((r) => r.projectId === p.id);
+            const live = deployments.find((d) => d.projectId === p.id && d.status === 'running');
+            return (
+              <li key={p.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <span
+                  className="size-2.5 shrink-0 rounded-sm"
+                  style={{ background: p.color }}
+                  aria-hidden
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{p.name}</p>
+                  <p className="truncate text-xs text-fg-muted">
+                    {codeHome(p)} · {own.length} {own.length === 1 ? 'run' : 'runs'}
+                    {live && (
+                      <>
+                        {' · '}
+                        <a
+                          href={live.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-accent hover:underline"
+                        >
+                          live
+                        </a>
+                      </>
+                    )}
+                  </p>
+                </div>
+                {onNewRun && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label={`New run on ${p.name}`}
+                    onClick={() => {
+                      onNewRun(p.id);
+                    }}
+                  >
+                    New run
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </Card>
   );
 }

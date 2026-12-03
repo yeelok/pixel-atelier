@@ -51,6 +51,7 @@ Each links to an ADR or doc where it matters. Review these first.
 
 ## Log
 
+- 2026-12-04: Projects (FR-024, S4-Q56). `POST /api/projects` adds a project by name with an optional repo (409 if the repo is already a project); `GET /api/projects` reports `hasCode` (a repo, or the factory's local mirror). Feature runs on projects without a repo work from the local mirror instead of pausing, and any project without a repo gets one at Design when GitHub is set up (not just new apps). The web app keeps projects in its shared state, with a Projects panel and a project picker in New run. Tested in `server.test.ts`, the fake-agent factory test (a change to a local-only app goes to done and merges onto its main) and a new e2e step.
 - 2026-12-04: Weather and a story-style run panel (S4-Q55). `sky.ts` is a pure model of sun, moon, darkness and weather from the time (15-minute weather slots, blended), drawn as layers behind the window frame, with sunbeams and lamp pools in the room; `?weather=&hour=` overrides it. The run drawer is rebuilt around `lib/story.ts`, which turns a run's events and documents into rounds of steps (tested), with what needs the owner on top. An exhaustive routing test got a 30 s timeout, as it ran past 5 s under the full parallel check.
 - 2026-12-03: The office fills the window (S4-Q47–Q48). The standard plan stays as it is and grows open-office annexes (up to 48 staff desks on an ultrawide) at the sides or along the front; phones get a tall plan. It switches live on resize. Routes, spots and desks are tested in the grown plans.
 - 2026-12-03: Desks inside the rooms (S4-Q49). The annexes are gone; the standard plan's rooms stretch to the window (each axis mapped through the room edges, whole tiles), furniture stays anchored to its wall or the middle, and the team rooms fill with staff desks (about 10 at 1920 × 1080, up to 31 on an ultrawide).
@@ -61,7 +62,7 @@ Each links to an ADR or doc where it matters. Review these first.
 - 2026-12-03: Animated TVs and a steady layout (S4-Q52). Every TV plays a looping game. Stretched plans come from one list of pinned slots per room, base layout (41 × 16) first; a slot shows only if it fits on that floor and every bigger one, so shrinking only removes things and growing only adds them (tested over every floor size). Rooms grow monotonically; staff desk ids and occupancy are stable.
 
 - 2026-12-03: Office as the home page, with bigger, livelier people (S4-Q41–Q45).
-  - `/` is the office, full screen with no header (S4-Q46). A bottom bar shows status and the latest message, and opens every dashboard feature as a panel (N, R, I, A, T, G, ?, M, F keys). Runs open in a drawer. The list view is `/dashboard`.
+  - `/` is the office, full screen with no header (S4-Q46). A bottom bar shows status and the latest message, and opens every dashboard feature as a panel (N, R, I, A, P, T, G, ?, M, F keys). Runs open in a drawer. The list view is `/dashboard`.
   - People are 20×24 chibis: they walk, type, blink, breathe, doze, think, raise a hand, cheer and drink coffee.
   - Idle agents wander to spots across the office by A* routes, chat when they meet, and hurry back when work arrives. This is pure, seeded and unit-tested (`nav.ts`, `behavior.ts`).
   - The e2e suite now drives a whole run from the office home page.

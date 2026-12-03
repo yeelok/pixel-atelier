@@ -111,6 +111,23 @@ describe('REST API', () => {
     ).toHaveLength(0);
   });
 
+  it('adds projects, refusing a repository that is already a project', async () => {
+    const { app } = await setup();
+    const add = (payload: object) => app.inject({ method: 'POST', url: '/api/projects', payload });
+    const a = await add({ name: 'Recipe box' });
+    expect(a.statusCode).toBe(201);
+    expect(a.json()).toMatchObject({ name: 'Recipe box', repoUrl: null, hasCode: false });
+    const b = await add({ name: 'Shop', repoUrl: 'git@github.com:me/shop.git' });
+    expect(b.json()).toMatchObject({ repoUrl: 'git@github.com:me/shop.git', hasCode: true });
+    expect((await add({ name: 'Shop 2', repoUrl: 'git@github.com:me/shop.git' })).statusCode).toBe(
+      409,
+    );
+    expect((await add({ name: 'Bad', repoUrl: 'not a url' })).statusCode).toBe(400);
+    expect((await add({ name: ' ' })).statusCode).toBe(400);
+    const list = (await app.inject({ url: '/api/projects' })).json<{ name: string }[]>();
+    expect(list.map((p) => p.name)).toEqual(['Recipe box', 'Shop']);
+  });
+
   it('reports the roster and usage', async () => {
     const { app } = await setup();
     const agents = (await app.inject({ url: '/api/agents' })).json<{ id: string }[]>();

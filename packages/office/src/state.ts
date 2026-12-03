@@ -225,6 +225,9 @@ export function applyEvent(
   now = Date.parse(e.ts),
 ): OfficeState {
   switch (e.type) {
+    case 'project.created':
+      // The folder colour comes with the next snapshot, which the web app reloads.
+      return state;
     case 'run.created': {
       if (!e.runId) return state;
       const color =

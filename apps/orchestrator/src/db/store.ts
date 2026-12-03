@@ -456,7 +456,7 @@ export class Store {
 
 // ---------- DTO mappers ----------
 
-export function projectDto(p: ProjectRow): ProjectDto {
+export function projectDto(p: ProjectRow, hasCode = p.repoUrl !== null): ProjectDto {
   return {
     id: p.id,
     name: p.name,
@@ -464,6 +464,7 @@ export function projectDto(p: ProjectRow): ProjectDto {
     color: p.color,
     repoUrl: p.repoUrl,
     gitProvider: p.gitProvider,
+    hasCode,
     createdAt: p.createdAt.toISOString(),
   };
 }

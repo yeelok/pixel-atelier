@@ -24,6 +24,11 @@ const envelope = {
 const event = <T extends string, D extends z.ZodType>(type: T, data: D) =>
   z.object({ ...envelope, type: z.literal(type), data });
 
+export const ProjectCreated = event(
+  'project.created',
+  z.object({ name: z.string().min(1), repoUrl: z.string().min(1).optional() }),
+);
+
 export const RunCreated = event(
   'run.created',
   z.object({
@@ -133,6 +138,7 @@ export const DeploySucceeded = event(
 
 /** Every event PixelAtelier can emit, discriminated by `type`. */
 export const FactoryEvent = z.discriminatedUnion('type', [
+  ProjectCreated,
   RunCreated,
   RunStageChanged,
   RunUsageUpdated,

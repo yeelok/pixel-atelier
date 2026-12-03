@@ -121,6 +121,39 @@ test('the office shows the team, a list view, and replays the finished run', asy
   await expect(page.getByText('Replaying at 10×')).toBeHidden();
 });
 
+test('projects: add one by name and start a change from it', async ({ page }) => {
+  expect(runId).not.toBe('');
+  await page.goto('/');
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 30_000 });
+  // P opens the projects panel. The finished app lives only in the factory (no GitHub here).
+  await page.keyboard.press('p');
+  const panel = page.getByTestId('panel-projects');
+  const list = panel.getByRole('list', { name: 'Projects' });
+  await expect(list.getByRole('listitem').filter({ hasText: TITLE })).toContainText(
+    'Kept in the factory · 1 run',
+  );
+
+  await panel.getByRole('button', { name: 'Add project' }).click();
+  await panel.getByLabel('Project name').fill('E2E notes');
+  await panel.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(list.getByRole('listitem').filter({ hasText: 'E2E notes' })).toContainText(
+    'No code yet',
+  );
+
+  // "New run" on a project opens a change to it; one with no code yet is built from scratch.
+  await panel.getByRole('button', { name: 'New run on E2E notes' }).click();
+  const form = page.getByTestId('panel-new');
+  await expect(form.getByRole('radio', { name: 'Change an app' })).toBeChecked();
+  const app = form.getByLabel('App');
+  await expect(app.locator('option:checked')).toHaveText(/^E2E notes/);
+  await expect(form.getByText('no code yet, so the team builds it from scratch')).toBeVisible();
+  await app.selectOption({ label: `${TITLE} · Kept in the factory` });
+  await expect(form.getByText('no code yet')).toBeHidden();
+  await expect(form.getByLabel('Repository')).toHaveCount(0);
+  await app.selectOption({ label: 'Another repository…' });
+  await expect(form.getByLabel('Repository')).toBeVisible();
+});
+
 test('the dashboard fits a phone screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   for (const path of ['/', '/?panel=runs', `/?run=${runId}`, `/runs/${runId}`, '/dashboard']) {

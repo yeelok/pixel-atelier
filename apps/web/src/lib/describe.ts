@@ -6,6 +6,8 @@ import { STAGE_LABEL } from './stages';
 export function describeEvent(e: FactoryEvent): string | null {
   const who = e.agentId ? `${e.agentId}: ` : '';
   switch (e.type) {
+    case 'project.created':
+      return `Project added: ${e.data.name}`;
     case 'run.created':
       return `Run created: ${e.data.title}`;
     case 'run.stage_changed': {

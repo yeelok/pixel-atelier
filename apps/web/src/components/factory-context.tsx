@@ -5,6 +5,7 @@ import type {
   DeploymentDto,
   FactoryEvent,
   NotificationDto,
+  ProjectDto,
   RunDto,
   UsageDto,
 } from '@pixel-atelier/events';
@@ -24,6 +25,7 @@ import { useEventStream, type StreamState } from '@/lib/use-events';
 type Listener = (e: FactoryEvent) => void;
 
 export type FactoryState = {
+  projects: ProjectDto[];
   runs: RunDto[];
   agents: AgentDto[];
   usage: UsageDto | null;
@@ -47,6 +49,7 @@ const RETRY_MS = 5000;
 
 /** Events that change what the dashboard lists, so it reloads (debounced). */
 const RELOAD_ON = new Set<FactoryEvent['type']>([
+  'project.created',
   'run.created',
   'run.stage_changed',
   'run.usage_updated',
@@ -61,6 +64,7 @@ const RELOAD_ON = new Set<FactoryEvent['type']>([
 ]);
 
 export function FactoryProvider({ children }: { children: React.ReactNode }) {
+  const [projects, setProjects] = useState<ProjectDto[]>([]);
   const [runs, setRuns] = useState<RunDto[]>([]);
   const [agents, setAgents] = useState<AgentDto[]>([]);
   const [usage, setUsage] = useState<UsageDto | null>(null);
@@ -73,13 +77,15 @@ export function FactoryProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [r, a, u, n, d] = await Promise.all([
+      const [p, r, a, u, n, d] = await Promise.all([
+        api.projects(),
         api.runs(),
         api.agents(),
         api.usage(),
         api.notifications(),
         api.deployments(),
       ]);
+      setProjects(p);
       setRuns(r);
       setAgents(a);
       setUsage(u);
@@ -132,6 +138,7 @@ export function FactoryProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<FactoryState>(
     () => ({
+      projects,
       runs,
       agents,
       usage,
@@ -143,7 +150,19 @@ export function FactoryProvider({ children }: { children: React.ReactNode }) {
       refresh,
       subscribe,
     }),
-    [runs, agents, usage, notifications, deployments, recent, stream, error, refresh, subscribe],
+    [
+      projects,
+      runs,
+      agents,
+      usage,
+      notifications,
+      deployments,
+      recent,
+      stream,
+      error,
+      refresh,
+      subscribe,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
