@@ -245,6 +245,15 @@ describe('office state from recorded events', () => {
   });
 });
 
+const deskZone = {
+  pm: 'product',
+  architect: 'architecture',
+  engineer: 'engineering',
+  qa: 'qa',
+  reviewer: 'review',
+  devops: 'ops',
+} as const;
+
 const inside = (p: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }) =>
   p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
@@ -306,39 +315,62 @@ describe('layout', () => {
   });
 
   it('picks the plan that matches the screen shape', () => {
-    expect(planFor(1920, 1040).id).toBe('standard+s6');
-    expect(planFor(1280, 680).id).toBe('standard+s6');
-    expect(planFor(3440, 1380).id).toBe('standard+s12');
+    expect(planFor(1920, 1040).id).toBe('standard-34x14');
+    expect(planFor(1280, 680).id).toBe('standard-34x14');
+    expect(planFor(3440, 1380).id).toBe('standard-44x14');
     expect(planFor(1100, 900).id).toBe('standard');
-    expect(planFor(1000, 960).id).toBe('standard+b4');
+    expect(planFor(1000, 960).id).toBe('standard-22x18');
     expect(planFor(390, 760).id).toBe('tall');
     // Near a boundary the current plan stays until another is clearly better.
     const from = planFor(1.77 * 900, 900);
     expect(planFor(1.77 * 900 + 15, 900, from).id).toBe(from.id);
   });
 
-  it.each(ALL_PLANS.filter((p) => p.annexes.length > 0))(
-    'grows the standard office without changing it ($id plan)',
-    (plan) => {
-      const base = PLANS.standard;
-      const { x: dx, y: dy } = plan.core;
-      for (const [id, z] of Object.entries(base.zones)) {
-        const r = plan.zones[id as ZoneId].rect;
-        expect([r.x - dx, r.y - dy, r.w, r.h]).toEqual([z.rect.x, z.rect.y, z.rect.w, z.rect.h]);
+  const stretched = ALL_PLANS.filter((p) => p.id.startsWith('standard-'));
+
+  it.each(stretched)('stretches the standard office keeping its layout ($id plan)', (plan) => {
+    const base = PLANS.standard;
+    const ids = Object.keys(base.zones) as ZoneId[];
+    // Every pair of rooms keeps its order on both axes, and rooms that touched still touch.
+    const order = (a: number, b: number) => Math.sign(a - b);
+    for (const a of ids)
+      for (const b of ids) {
+        const [p, q] = [base.zones[a].rect, base.zones[b].rect];
+        const [r, t] = [plan.zones[a].rect, plan.zones[b].rect];
+        expect(order(p.x + p.w, q.x), `${a}/${b}`).toBe(order(r.x + r.w, t.x));
+        expect(order(p.y + p.h, q.y), `${a}/${b}`).toBe(order(r.y + r.h, t.y));
+        expect(order(p.x, q.x), `${a}/${b}`).toBe(order(r.x, t.x));
+        expect(order(p.y, q.y), `${a}/${b}`).toBe(order(r.y, t.y));
       }
-      expect(plan.ownerDesk).toEqual({ x: base.ownerDesk.x + dx, y: base.ownerDesk.y + dy });
-      // Annexes are filled: staff desks inside them, apart, and most of them staffed.
-      expect(plan.staffDesks.length).toBeGreaterThan(0);
-      const desks = plan.staffDesks.map((d) => d.seat);
-      for (const [k, a] of desks.entries()) {
-        expect(plan.annexes.some((x) => inside(a, x.rect))).toBe(true);
-        for (const b of desks.slice(k + 1))
-          expect(Math.abs(a.x - b.x) >= 1.5 || Math.abs(a.y - b.y) >= 1.2).toBe(true);
-      }
-      const staffed = plan.staffDesks.filter((d) => d.staffed).length;
-      expect(staffed / plan.staffDesks.length).toBeGreaterThan(0.6);
-    },
-  );
+    // Rooms only grow.
+    for (const id of ids) {
+      expect(plan.zones[id].rect.w).toBeGreaterThanOrEqual(base.zones[id].rect.w);
+      expect(plan.zones[id].rect.h).toBeGreaterThanOrEqual(base.zones[id].rect.h);
+    }
+  });
+
+  it.each(stretched)('puts staff desks in the team rooms ($id plan)', (plan) => {
+    const roles = ['pm', 'architect', 'engineer', 'qa', 'reviewer', 'devops'] as const;
+    const teamRooms = roles.map((r) => plan.zones[deskZone[r]].rect);
+    const desks = plan.staffDesks.map((d) => d.seat);
+    for (const [k, a] of desks.entries()) {
+      expect(teamRooms.some((r) => inside(a, r))).toBe(true);
+      for (const b of desks.slice(k + 1))
+        expect(Math.abs(a.x - b.x) >= 1.5 || Math.abs(a.y - b.y) >= 1.2).toBe(true);
+    }
+    for (const r of roles) {
+      // Staff never take a team's own desk.
+      const core = deskOf(plan, r);
+      for (const a of desks)
+        expect(Math.abs(a.x - core.x) >= 1.5 || Math.abs(a.y - core.y) >= 1.2).toBe(true);
+    }
+    if (plan.floor.w >= 34) expect(desks.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('adds no staff to the designed plans', () => {
+    expect(PLANS.standard.staffDesks).toHaveLength(0);
+    expect(PLANS.tall.staffDesks).toHaveLength(0);
+  });
 });
 
 describe('clock and light', () => {

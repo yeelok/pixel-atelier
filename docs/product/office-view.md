@@ -26,13 +26,15 @@ The floor plan follows the pipeline, so a job physically moves through the offic
 | **Server room / Ops** | Deploy (FR-007) | Server racks with blinking LEDs, launch button |
 | **Your office (corner)** | Approval gates (FR-008) | Your desk and an in-tray where gate documents land |
 
-**The office fills the screen (S4-Q47–Q48).** The plan above is always the heart of the floor, unchanged. When the window is wider or taller than it, the office grows **open-office annexes** around it, and it adjusts live when the window is resized (people go back to their desks, folders to their rooms):
+**The office fills the screen (S4-Q47–Q49).** The plan above is always the layout: the same rooms in the same order and places. When the window is wider or taller than it, the rooms **stretch** to fill it, and it adjusts live when the window is resized (people go back to their desks, folders to their rooms):
 
 | Screen | Floor | What fills the space |
 |---|---|---|
-| Wider than ≈ 1.2 : 1 (laptops, monitors, ultrawides) | 22 + 2 × (4 to 16) tiles wide | An annex on each side: rows of desks with background staff, a walkway past doorways from the product corner, reception, QA lab and review desk, and a break corner with a water cooler and a sofa |
-| Taller, down to ≈ 0.9 : 1 (square windows, tablets) | 22 × (14 + 4 or 7) | An annex along the front with rows of desks, kept clear under the doorways and the way to the entrance |
+| Wider than ≈ 1.2 : 1 (laptops, monitors, ultrawides) | 24 to 54 tiles wide, 14 deep | Every room grows wider. Team rooms get extra desks with background staff: about 10 at 1920 × 1080, up to about 30 on an ultrawide |
+| Taller, down to ≈ 0.9 : 1 (square windows, tablets) | 22 wide, 16 to 24 deep | Every room grows deeper, with a few extra staff desks in the team rooms |
 | Phones | 14 × 24 | The tall plan: the same rooms in two columns either side of a corridor |
+
+Furniture keeps its place in its room: things by a wall stay against that wall, and things in the middle stay in the middle. Room edges land on whole tiles. Temp hires take the spare desks nearest their team's own desk; a staffer sitting there steps away until the temp leaves.
 
 Background staff are scenery, not agents. They have no name tag, can't be selected, and never count in the status bar. They work and take breaks on their own seeded rhythm, wandering to the same coffee, sofas and windows as the agents.
 

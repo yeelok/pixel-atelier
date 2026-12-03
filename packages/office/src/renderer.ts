@@ -219,8 +219,10 @@ export class OfficeRenderer {
   private readonly ui = new Container();
   private readonly overlay = new Container();
   private readonly agents = new Map<string, AgentView>();
-  /** Background staff at the annex desks (not agents: no tag, not clickable). */
+  /** Background staff at the spare team desks (not agents: no tag, not clickable). */
   private readonly staff = new Map<string, AgentView>();
+  /** Staff who have stepped away while a temp hire uses their desk. */
+  private readonly benched = new Set<string>();
   private readonly folders = new Map<string, FolderView>();
   private readonly textures = new Map<string, Texture>();
   private readonly wall = new Dynamic(0, 0);
@@ -440,6 +442,7 @@ export class OfficeRenderer {
     this.plan = plan;
     for (const id of [...this.agents.keys()]) this.dropAgent(id);
     for (const id of [...this.staff.keys()]) this.dropAgent(id, this.staff);
+    this.benched.clear();
     for (const id of [...this.folders.keys()]) this.dropFolder(id);
     const keep = new Set<Container>([
       this.wall.sprite,
@@ -594,7 +597,7 @@ export class OfficeRenderer {
     });
   }
 
-  /** Someone at a desk: an agent (clickable) or background staff in an annex (not). */
+  /** Someone at a desk: an agent (clickable) or background staff (not). */
   private makePerson(
     id: string,
     seat: Point,
@@ -652,7 +655,7 @@ export class OfficeRenderer {
     };
   }
 
-  /** Desks and background staff in the annexes; they come and go with the plan. */
+  /** Spare desks and background staff in the team rooms; they come and go with the plan. */
   private addStaff(): void {
     for (const d of this.plan.staffDesks) {
       if (!d.staffed) {
@@ -662,6 +665,32 @@ export class OfficeRenderer {
       const shirt = STAFF_SHIRTS[hash(d.id) % STAFF_SHIRTS.length] ?? 0x868e96;
       this.staff.set(d.id, this.makePerson(d.id, d.seat, { label: 'staff', shirt }));
       this.crowd.add(d.id, d.seat);
+    }
+  }
+
+  /**
+   * Temp hires sit at the spare desks nearest their team, so a staffer whose desk a temp takes
+   * steps away (desk and all) and comes back when the temp leaves.
+   */
+  private benchStaff(): void {
+    const taken = [...this.agents.values()].map((v) => v.seat);
+    for (const [id, v] of this.staff) {
+      const clash = taken.some(
+        (s) => Math.abs(s.x - v.seat.x) < 1.7 && Math.abs(s.y - v.seat.y) < 2,
+      );
+      if (clash === this.benched.has(id)) continue;
+      for (const sp of [v.root, v.desk, v.monitor, v.chair, v.steam, v.glow]) sp.visible = !clash;
+      if (clash) {
+        v.mug.visible = false;
+        v.steam.clear();
+        v.glow.clear();
+        for (const d of [v.tag, v.bubble, v.icon]) d.set(null, () => ({ w: 0, h: 0, px: [] }));
+        this.crowd.remove(id);
+        this.benched.add(id);
+      } else {
+        this.crowd.add(id, v.seat);
+        this.benched.delete(id);
+      }
     }
   }
 
@@ -748,11 +777,14 @@ export class OfficeRenderer {
       location: a.location,
       cheer,
     }));
-    const staffInputs: AgentInput[] = [...this.staff.keys()].map((id) => ({
-      id,
-      status: staffStatus(id, this.time),
-      location: 'desk',
-    }));
+    this.benchStaff();
+    const staffInputs: AgentInput[] = [...this.staff.keys()]
+      .filter((id) => !this.benched.has(id))
+      .map((id) => ({
+        id,
+        status: staffStatus(id, this.time),
+        location: 'desk',
+      }));
     this.crowd.step(motion ? dt : 1000, [...inputs, ...staffInputs]);
     for (const [i, a] of Object.values(state.agents).entries()) {
       const v = this.agents.get(a.id);

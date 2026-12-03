@@ -15,11 +15,13 @@ import { CELL, buildNav, findPath, walkable, type Nav } from './nav.js';
 
 const nav = buildNav(PLANS.standard);
 // Routing every desk to every spot is slow on big floors: check the shapes that differ.
-const plans = ['standard', 'standard+s6', 'standard+s16', 'standard+b7', 'tall'].map((id) => {
-  const p = ALL_PLANS.find((q) => q.id === id);
-  if (!p) throw new Error(`no plan ${id}`);
-  return p;
-});
+const plans = ['standard', 'standard-34x14', 'standard-54x14', 'standard-22x24', 'tall'].map(
+  (id) => {
+    const p = ALL_PLANS.find((q) => q.id === id);
+    if (!p) throw new Error(`no plan ${id}`);
+    return p;
+  },
+);
 const toPos = (feet: Point): Point => ({ x: feet.x, y: feet.y - FEET / TILE });
 
 /** Every short step along a route stays on walkable floor (start and goal excepted). */

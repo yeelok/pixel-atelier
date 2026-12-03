@@ -5,7 +5,7 @@ import { ALL_PLANS, PLANS, deskOf } from './layout.js';
 
 const seat = deskOf(PLANS.standard, 'engineer');
 const plans = ALL_PLANS.filter((p) =>
-  ['standard', 'standard+s6', 'standard+b4', 'tall'].includes(p.id),
+  ['standard', 'standard-34x14', 'standard-22x20', 'tall'].includes(p.id),
 );
 
 function run(crowd: Crowd, seconds: number, agents: AgentInput[], each?: () => void) {

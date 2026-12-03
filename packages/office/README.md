@@ -5,7 +5,7 @@ The top-down pixel-art office view (FR-021), driven only by API snapshots and th
 - `@pixel-atelier/office` is pure and needs no DOM:
   - `fromSnapshot(snapshot, prev?)` builds the office from REST data.
   - `applyEvent(state, event)` applies one live event.
-  - `layout.ts` holds the rooms, desks and the top-down projection (16 px tiles), and the floor plans `planFor` picks by screen shape: the standard plan grown by open-office annexes, or the tall plan for phones.
+  - `layout.ts` holds the rooms, desks and the top-down projection (16 px tiles), and the floor plans `planFor` picks by screen shape: the standard plan with its rooms stretched to the window (staff desks fill the team rooms), or the tall plan for phones.
   - `sprites.ts` holds all the art as data:
     - characters, furniture and folders as text pixel grids;
     - procedural floors and the window wall;
