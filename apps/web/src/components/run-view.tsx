@@ -7,12 +7,35 @@ import type {
   InlineComment,
   RunDetailDto,
 } from '@pixel-atelier/events';
-import { Check, ChevronDown, ExternalLink, Pause, Play, Square, X } from 'lucide-react';
+import { ROLE_LABEL } from '@pixel-atelier/office';
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  CircleStop,
+  ExternalLink,
+  GitPullRequest,
+  Hourglass,
+  LoaderCircle,
+  Pause,
+  Play,
+  Square,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { describeEvent } from '@/lib/describe';
+import {
+  buildStory,
+  roleOfAgent,
+  type StepState,
+  type StoryRound,
+  type StoryStep,
+} from '@/lib/story';
 import {
   PIPELINE,
   STAGE_LABEL,
@@ -75,25 +98,17 @@ export function RunView({ id }: { id: string }) {
     [id, load, subscribe],
   );
 
+  const story = useMemo(() => (run ? buildStory(run, events) : []), [run, events]);
+
   if (error && !run) return <ErrorText error={error} />;
   if (!run) return <p className="text-sm text-fg-muted">Loading…</p>;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <RunHeader run={run} onChange={load} />
-      <Stepper run={run} />
-      {isGate(run.stage) && (
-        <GatePanel
-          key={`${run.stage}-${String(run.gates.length)}`}
-          run={run}
-          stage={run.stage}
-          onDone={load}
-        />
-      )}
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <Artifacts run={run} />
-        <Activity events={events} />
-      </div>
+      <Progress run={run} story={story} />
+      <NeedsYou run={run} story={story} onChange={load} />
+      <Story run={run} story={story} />
     </div>
   );
 }
@@ -136,11 +151,7 @@ function RunHeader({ run, onChange }: { run: RunDetailDto; onChange: () => Promi
           {formatCost(run.usage.costUsd)} · {formatDuration(run.usage.durationMs)} ·{' '}
           {run.usage.turns} turns
         </p>
-        {run.pausedReason && (
-          <p className="mt-2 rounded-md bg-warn/10 px-3 py-2 text-sm whitespace-pre-wrap text-warn">
-            Paused: {run.pausedReason}
-          </p>
-        )}
+        <RunLinks run={run} />
       </div>
       <div className="flex items-center gap-2">
         {working && (
@@ -177,35 +188,138 @@ function RunHeader({ run, onChange }: { run: RunDetailDto; onChange: () => Promi
   );
 }
 
-function Stepper({ run }: { run: RunDetailDto }) {
-  const at = run.stage === 'paused' ? (run.resumeStage ?? 'queued') : run.stage;
+function RunLinks({ run }: { run: RunDetailDto }) {
+  if (!run.previewUrl && !run.prUrl) return null;
+  const link = 'inline-flex items-center gap-1 text-accent hover:underline';
+  return (
+    <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {run.previewUrl && (
+        <a href={run.previewUrl} target="_blank" rel="noreferrer" className={link}>
+          <ExternalLink size={13} aria-hidden /> Preview
+        </a>
+      )}
+      {run.prUrl && (
+        <a href={run.prUrl} target="_blank" rel="noreferrer" className={link}>
+          <GitPullRequest size={13} aria-hidden /> Pull request
+        </a>
+      )}
+    </p>
+  );
+}
+
+/** Where the run is in the pipeline: done stages ticked, the current (or last) one marked. */
+function Progress({ run, story }: { run: RunDetailDto; story: StoryRound[] }) {
+  const last = story.at(-1)?.steps.at(-1);
+  const at =
+    run.stage === 'paused' || run.stage === 'failed'
+      ? (run.resumeStage ?? last?.stage ?? 'queued')
+      : run.stage;
   const idx = PIPELINE.indexOf(at);
   return (
-    <ol className="flex gap-1 overflow-x-auto pb-1" aria-label="Pipeline">
-      {PIPELINE.map((s, i) => {
-        const done = run.stage === 'done' || (idx >= 0 && i < idx);
-        const current = i === idx && run.stage !== 'done';
+    <ol className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs" aria-label="Pipeline">
+      {PIPELINE.filter((s) => s !== 'queued').map((s, i, list) => {
+        const done = run.stage === 'done' || (idx >= 0 && PIPELINE.indexOf(s) < idx);
+        const current = s === at && run.stage !== 'done';
         return (
-          <li
-            key={s}
-            aria-current={current ? 'step' : undefined}
-            className={cn(
-              'flex-1 rounded-md border px-2 py-1.5 text-center text-xs whitespace-nowrap',
-              done && 'border-good/40 bg-good/10 text-good',
-              current &&
-                (isGate(s)
-                  ? 'border-gate bg-gate/15 font-semibold text-gate'
-                  : 'border-accent bg-accent/10 font-semibold text-accent'),
-              current && run.stage === 'paused' && 'border-warn bg-warn/10 text-warn',
-              !done && !current && 'border-line text-fg-muted',
-              current && run.stage === 'failed' && 'border-bad bg-bad/10 text-bad',
+          <li key={s} className="flex items-center gap-1">
+            <span
+              aria-current={current ? 'step' : undefined}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 whitespace-nowrap',
+                done && 'text-good',
+                !done && !current && 'text-fg-muted',
+                current && 'font-semibold',
+                current && run.stage === 'failed' && 'bg-bad/15 text-bad',
+                current && run.stage === 'paused' && 'bg-warn/15 text-warn',
+                current &&
+                  run.stage !== 'failed' &&
+                  run.stage !== 'paused' &&
+                  (isGate(s) ? 'bg-gate/15 text-gate' : 'bg-accent/15 text-accent'),
+              )}
+            >
+              {done && <Check size={12} aria-hidden />}
+              {STAGE_LABEL[s]}
+            </span>
+            {i < list.length - 1 && (
+              <span className="text-fg-muted/50" aria-hidden>
+                ›
+              </span>
             )}
-          >
-            {STAGE_LABEL[s]}
           </li>
         );
       })}
     </ol>
+  );
+}
+
+/** What the run needs from you now, or how it ended. */
+function NeedsYou({
+  run,
+  story,
+  onChange,
+}: {
+  run: RunDetailDto;
+  story: StoryRound[];
+  onChange: () => Promise<void>;
+}) {
+  if (isGate(run.stage)) {
+    return (
+      <GatePanel
+        key={`${run.stage}-${String(run.gates.length)}`}
+        run={run}
+        stage={run.stage}
+        onDone={onChange}
+      />
+    );
+  }
+  const last = story.at(-1)?.steps.at(-1);
+  if (run.stage === 'paused') {
+    return (
+      <Notice tone="warn" title={`Paused at ${STAGE_LABEL[run.resumeStage ?? 'queued']}`}>
+        <p className="whitespace-pre-wrap">{run.pausedReason ?? 'Paused by you.'}</p>
+        <p className="mt-2 text-xs opacity-80">Fix the cause, then Resume. Stop ends the run.</p>
+      </Notice>
+    );
+  }
+  if (run.stage === 'failed') {
+    return (
+      <Notice tone="bad" title={`Stopped at ${last ? STAGE_LABEL[last.stage] : 'the start'}`}>
+        {last?.note && <p className="whitespace-pre-wrap">{last.note}</p>}
+      </Notice>
+    );
+  }
+  if (run.stage === 'done') {
+    return (
+      <Notice tone="good" title="Shipped">
+        <p>The app is deployed and passed its acceptance check. See Apps for its address.</p>
+      </Notice>
+    );
+  }
+  return null;
+}
+
+function Notice({
+  tone,
+  title,
+  children,
+}: {
+  tone: 'warn' | 'bad' | 'good';
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      role="status"
+      className={cn(
+        'rounded-lg border px-4 py-3 text-sm',
+        tone === 'warn' && 'border-warn/40 bg-warn/10 text-warn',
+        tone === 'bad' && 'border-bad/40 bg-bad/10 text-bad',
+        tone === 'good' && 'border-good/40 bg-good/10 text-good',
+      )}
+    >
+      <p className="mb-1 font-semibold">{title}</p>
+      <div className="max-h-48 overflow-y-auto text-fg">{children}</div>
+    </div>
   );
 }
 
@@ -443,52 +557,173 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function Artifacts({ run }: { run: RunDetailDto }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const map = useArtifacts(run.id, open ? [open] : []);
-  const a = open ? map[open] : undefined;
+/** The run as rounds of steps, newest first; each step opens to its documents and activity. */
+function Story({ run, story }: { run: RunDetailDto; story: StoryRound[] }) {
+  if (story.length === 0) return <Empty>Waiting for the team…</Empty>;
+  const live = !['done', 'failed', 'paused'].includes(run.stage);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Documents and results</CardTitle>
-      </CardHeader>
-      {run.artifacts.length === 0 ? (
-        <Empty>Nothing produced yet.</Empty>
-      ) : (
-        <ul className="divide-y divide-line">
-          {[...run.artifacts].reverse().map((x) => (
-            <li key={x.id}>
-              <button
-                type="button"
-                aria-expanded={open === x.id}
-                onClick={() => {
-                  setOpen(open === x.id ? null : x.id);
-                }}
-                className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-muted/60"
-              >
-                <Badge>{x.kind}</Badge>
-                <span className="flex-1 truncate">{x.title}</span>
-                <span className="text-xs text-fg-muted">{STAGE_LABEL[x.stage]}</span>
-                <ChevronDown
-                  size={14}
-                  className={cn('transition-transform', open === x.id && 'rotate-180')}
-                  aria-hidden
-                />
-              </button>
-              {open === x.id && (
-                <div className="border-t border-line px-4 py-3">
-                  {a ? (
-                    <ArtifactBody artifact={a} />
-                  ) : (
-                    <p className="text-sm text-fg-muted">Loading…</p>
-                  )}
-                </div>
+    <div className="space-y-5" data-testid="run-story">
+      {[...story].reverse().map((round, ri) => (
+        <section key={round.n} aria-label={`Round ${String(round.n)}`}>
+          {story.length > 1 && (
+            <div className="mb-2">
+              <h3 className="text-xs font-semibold tracking-wide text-fg-muted uppercase">
+                Round {round.n}
+                {ri === 0 && ' · latest'}
+              </h3>
+              {round.cause && (
+                <p className="mt-0.5 line-clamp-2 text-xs text-fg-muted" title={round.cause}>
+                  Went back because: {round.cause}
+                </p>
               )}
+            </div>
+          )}
+          <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+            {[...round.steps].reverse().map((step, si) => (
+              <StepRow
+                key={step.key}
+                runId={run.id}
+                step={step}
+                current={live && ri === 0 && si === 0}
+              />
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const STATE_ICON: Record<StepState, { icon: typeof Check; className: string; label: string }> = {
+  working: { icon: LoaderCircle, className: 'animate-spin text-accent', label: 'In progress' },
+  done: { icon: CircleCheck, className: 'text-good', label: 'Done' },
+  approved: { icon: CircleCheck, className: 'text-good', label: 'Approved' },
+  waiting: { icon: Hourglass, className: 'text-gate', label: 'Waiting for you' },
+  rejected: { icon: Undo2, className: 'text-warn', label: 'You sent it back' },
+  sent_back: { icon: Undo2, className: 'text-warn', label: 'Sent back' },
+  paused: { icon: Pause, className: 'text-warn', label: 'Paused' },
+  failed: { icon: CircleAlert, className: 'text-bad', label: 'Failed' },
+  stopped: { icon: CircleStop, className: 'text-bad', label: 'Stopped' },
+};
+
+function StepRow({ runId, step, current }: { runId: string; step: StoryStep; current: boolean }) {
+  const [open, setOpen] = useState(current);
+  const { icon: Icon, className, label } = STATE_ICON[step.state];
+  const who = step.agents
+    .map((id) => {
+      const role = roleOfAgent(id);
+      const name = role in ROLE_LABEL ? ROLE_LABEL[role as keyof typeof ROLE_LABEL] : role;
+      return id.startsWith('temp-') ? `${name} (temp)` : name;
+    })
+    .join(', ');
+  const ms = step.endedAt ? Date.parse(step.endedAt) - Date.parse(step.startedAt) : null;
+  const lines = step.events
+    .map((e) => ({ e, text: describeEvent(e) }))
+    .filter((x): x is { e: FactoryEvent; text: string } => x.text !== null);
+  const latest = lines.at(-1)?.text;
+  const gateNote = isGate(step.stage) ? step.note : null;
+  return (
+    <li className={cn(current && 'bg-accent/5')}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+        }}
+        className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-muted/60"
+      >
+        <Icon size={18} className={cn('mt-0.5 shrink-0', className)} aria-label={label} />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-sm font-medium">{STAGE_LABEL[step.stage]}</span>
+            {who && <span className="text-xs text-fg-muted">{who}</span>}
+            {ms !== null && ms >= 1000 && (
+              <span className="text-xs text-fg-muted tabular-nums">{formatDuration(ms)}</span>
+            )}
+          </span>
+          <span className="block truncate text-xs text-fg-muted">
+            {current && latest
+              ? latest
+              : gateNote
+                ? `${label}: ${gateNote}`
+                : step.summary && step.state !== 'sent_back'
+                  ? step.summary
+                  : step.note
+                    ? `${label}: ${step.note.split('\n')[0] ?? ''}`
+                    : label}
+          </span>
+        </span>
+        <ChevronDown
+          size={14}
+          className={cn('mt-1 shrink-0 transition-transform', open && 'rotate-180')}
+          aria-hidden
+        />
+      </button>
+      {open && <StepDetail runId={runId} step={step} lines={lines} />}
+    </li>
+  );
+}
+
+function StepDetail({
+  runId,
+  step,
+  lines,
+}: {
+  runId: string;
+  step: StoryStep;
+  lines: { e: FactoryEvent; text: string }[];
+}) {
+  const [doc, setDoc] = useState<string | null>(null);
+  const map = useArtifacts(runId, doc ? [doc] : []);
+  const a = doc ? map[doc] : undefined;
+  return (
+    <div className="space-y-3 border-t border-line bg-muted/30 px-3 py-3 text-sm">
+      {step.note && (
+        <pre className="max-h-48 overflow-auto rounded bg-bg p-2 font-mono text-xs whitespace-pre-wrap">
+          {step.note}
+        </pre>
+      )}
+      {step.artifacts.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {step.artifacts.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              aria-pressed={doc === x.id}
+              onClick={() => {
+                setDoc(doc === x.id ? null : x.id);
+              }}
+              className={cn(
+                'rounded-md border px-2 py-1 text-xs',
+                doc === x.id ? 'border-accent bg-accent/10 text-accent' : 'border-line bg-bg',
+              )}
+            >
+              {x.title}
+            </button>
+          ))}
+        </div>
+      )}
+      {doc &&
+        (a ? (
+          <div className="rounded-md border border-line bg-bg p-3">
+            <ArtifactBody artifact={a} />
+          </div>
+        ) : (
+          <p className="text-xs text-fg-muted">Loading…</p>
+        ))}
+      {lines.length > 0 && (
+        <ol className="max-h-56 space-y-0.5 overflow-y-auto text-xs" data-testid="activity">
+          {[...lines].reverse().map(({ e, text }) => (
+            <li key={e.id} className="flex gap-2">
+              <time className="shrink-0 text-fg-muted tabular-nums" dateTime={e.ts}>
+                {new Date(e.ts).toLocaleTimeString()}
+              </time>
+              <span className="break-words">{text}</span>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -500,6 +735,10 @@ function ArtifactBody({ artifact }: { artifact: ArtifactDto }) {
       return <Markdown text={artifact.content} />;
     case 'diff':
       return <DiffView artifactId={artifact.id} content={artifact.content} />;
+    case 'tests':
+      return <TestsBody text={artifact.content} />;
+    case 'review':
+      return <ReviewBody artifact={artifact} />;
     case 'log':
       return (
         <pre className="max-h-96 overflow-auto rounded bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
@@ -515,42 +754,75 @@ function ArtifactBody({ artifact }: { artifact: ArtifactDto }) {
   }
 }
 
+function TestsBody({ text }: { text: string }) {
+  let t: {
+    passed?: number;
+    failed?: number;
+    skipped?: number;
+    durationMs?: number;
+    coveragePercent?: number | null;
+  };
+  try {
+    t = JSON.parse(text) as typeof t;
+  } catch {
+    return <pre className="font-mono text-xs whitespace-pre-wrap">{text}</pre>;
+  }
+  return (
+    <p className={cn('text-sm', t.failed ? 'text-bad' : 'text-good')}>
+      {t.passed ?? 0} passed
+      {t.failed ? `, ${String(t.failed)} failed` : ''}
+      {t.skipped ? `, ${String(t.skipped)} skipped` : ''}
+      {t.durationMs !== undefined && ` in ${formatDuration(t.durationMs)}`}
+      {t.coveragePercent != null && ` · coverage ${t.coveragePercent.toFixed(1)}%`}
+    </p>
+  );
+}
+
+const SEVERITY_TONE: Record<Finding['severity'], string> = {
+  blocker: 'text-bad',
+  major: 'text-warn',
+  minor: 'text-fg-muted',
+  nit: 'text-fg-muted',
+};
+
+function ReviewBody({ artifact }: { artifact: ArtifactDto }) {
+  const { summary, findings } = parseFindings(artifact);
+  if (!summary && findings.length === 0) return <Markdown text={artifact.content} />;
+  return (
+    <div className="space-y-2 text-sm">
+      {summary && <p>{summary}</p>}
+      {findings.length === 0 ? (
+        <p className="text-good">No findings.</p>
+      ) : (
+        <ul className="space-y-1">
+          {findings.map((f, i) => (
+            <li key={i} className="flex gap-2">
+              <span
+                className={cn(
+                  'w-14 shrink-0 text-xs font-semibold uppercase',
+                  SEVERITY_TONE[f.severity],
+                )}
+              >
+                {f.severity}
+              </span>
+              <span className="min-w-0">
+                <code className="font-mono text-xs">
+                  {f.file}:{f.line}
+                </code>{' '}
+                {f.comment}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function pretty(text: string): string {
   try {
     return JSON.stringify(JSON.parse(text), null, 2);
   } catch {
     return text;
   }
-}
-
-function Activity({ events }: { events: FactoryEvent[] }) {
-  const lines = events
-    .map((e) => ({ e, text: describeEvent(e) }))
-    .filter((x): x is { e: FactoryEvent; text: string } => x.text !== null)
-    .slice(-200)
-    .reverse();
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Live activity</CardTitle>
-      </CardHeader>
-      {lines.length === 0 ? (
-        <Empty>Waiting for the team…</Empty>
-      ) : (
-        <ol
-          className="max-h-[32rem] space-y-1 overflow-y-auto px-4 py-3 text-xs"
-          data-testid="activity"
-        >
-          {lines.map(({ e, text }) => (
-            <li key={e.id} className="flex gap-2">
-              <time className="shrink-0 text-fg-muted tabular-nums" dateTime={e.ts}>
-                {new Date(e.ts).toLocaleTimeString()}
-              </time>
-              <span className="break-words">{text}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Card>
-  );
 }

@@ -71,6 +71,8 @@ export const RunDto = z.object({
   pausedReason: z.string().nullable(),
   branch: z.string().nullable(),
   previewUrl: z.string().nullable(),
+  /** The run's pull request, once one is open (GitHub projects). */
+  prUrl: z.string().nullable().default(null),
   usage: RunUsage,
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

@@ -481,6 +481,7 @@ export function runDto(r: RunRow, previewHost: string | null): RunDto {
     branch: r.branch,
     previewUrl:
       r.previewPort && previewHost ? `http://${previewHost}:${String(r.previewPort)}` : null,
+    prUrl: r.prUrl,
     usage: {
       costUsd: r.costUsd,
       durationMs: r.durationMs,
