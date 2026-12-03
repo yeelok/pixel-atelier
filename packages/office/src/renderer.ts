@@ -336,8 +336,9 @@ export class OfficeRenderer {
 
   fit(): void {
     const world = worldOf(this.plan);
-    const s = Math.min(this.app.screen.width / world.w, this.app.screen.height / world.h) * 0.98;
-    // Whole-number scales keep pixels square; only drop below 2× on small screens.
+    const s = Math.min(this.app.screen.width / world.w, this.app.screen.height / world.h);
+    // Half steps keep pixels even on high-density screens; only drop below 2× on small ones.
+    // The plan was sized for this zoom, so the floor fills the screen.
     const scale = s >= 2 ? Math.floor(s * 2) / 2 : s;
     this.fitScale = scale;
     this.moved = false;
@@ -502,7 +503,9 @@ export class OfficeRenderer {
   private drawFurniture(): void {
     for (const f of this.plan.furniture) {
       const key =
-        f.kind === 'shelf' ? `shelf${String(f.variant ?? 1)}` : `${f.kind}:${String(f.w)}`;
+        f.kind === 'shelf'
+          ? `shelf${String(f.variant ?? 1)}`
+          : `${f.kind}:${String(f.w)}:${String(f.variant ?? 0)}`;
       this.place(key, () => furnitureBitmap(f), f.at);
       if (f.kind === 'rack') this.racks.push(px(f.at));
       if (f.kind === 'bench') this.ciLamp.position.set(f.at.x * TILE + 9, f.at.y * TILE - 12);

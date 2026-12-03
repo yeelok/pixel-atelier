@@ -26,15 +26,17 @@ The floor plan follows the pipeline, so a job physically moves through the offic
 | **Server room / Ops** | Deploy (FR-007) | Server racks with blinking LEDs, launch button |
 | **Your office (corner)** | Approval gates (FR-008) | Your desk and an in-tray where gate documents land |
 
-**The office fills the screen (S4-Q47–Q49).** The plan above is always the layout: the same rooms in the same order and places. When the window is wider or taller than it, the rooms **stretch** to fill it, and it adjusts live when the window is resized (people go back to their desks, folders to their rooms):
+**The office fills the screen (S4-Q47–Q50).** The plan above is always the layout: the same rooms in the same order and places. The office picks a zoom (in half steps, at most 4× so big screens get more office rather than bigger people), then sizes the floor in whole tiles to fill the window at that zoom, stretching the rooms. It adjusts live when the window is resized (people go back to their desks, folders to their rooms):
 
-| Screen | Floor | What fills the space |
+| Screen | Example floor | What fills the space |
 |---|---|---|
-| Wider than ≈ 1.2 : 1 (laptops, monitors, ultrawides) | 24 to 54 tiles wide, 14 deep | Every room grows wider. Team rooms get extra desks with background staff: about 10 at 1920 × 1080, up to about 30 on an ultrawide |
-| Taller, down to ≈ 0.9 : 1 (square windows, tablets) | 22 wide, 16 to 24 deep | Every room grows deeper, with a few extra staff desks in the team rooms |
-| Phones | 14 × 24 | The tall plan: the same rooms in two columns either side of a corridor |
+| 1920 × 1040 | 34 × 14 tiles at 3.5× | Rooms a little wider, a few staff desks, sofas where there is room |
+| 2000 × 950 | 41 × 15 at 3× | About 10 staff desks, sofas in reception and the hall |
+| 3440 × 1380 (ultrawide) | 53 × 17 at 4× | About 50 staff desks, sofa corners either side of the lounge, a sofa in most rooms |
+| Square windows, tablets | about 25 × 20 | Taller rooms with more rows of desks |
+| Phones (narrower than 0.65 : 1) | 14 × 24 | The tall plan: the same rooms in two columns either side of a corridor |
 
-Furniture keeps its place in its room: things by a wall stay against that wall, and things in the middle stay in the middle. Room edges land on whole tiles. Temp hires take the spare desks nearest their team's own desk; a staffer sitting there steps away until the temp leaves.
+Furniture keeps its place in its room: things by a wall stay against that wall, and things in the middle stay in the middle. Room edges land on whole tiles. Staff desks in a room sit on one grid, 2 tiles between columns and 1.5 between rows, lined up with the team's own desk; a room with space for fewer than three keeps the designed layout. Temp hires take the spare desks nearest their team's own desk; a staffer sitting there steps away until the temp leaves. Whatever floor is left gets a sofa (with seats people use on breaks), then shelves, filing cabinets, floor lamps and plants along the walls; the server room gets more racks. Doorways, the way in, the folder corner and the space around desks stay clear.
 
 Background staff are scenery, not agents. They have no name tag, can't be selected, and never count in the status bar. They work and take breaks on their own seeded rhythm, wandering to the same coffee, sofas and windows as the agents.
 

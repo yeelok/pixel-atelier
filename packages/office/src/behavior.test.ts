@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { Crowd, type AgentInput } from './behavior.js';
-import { ALL_PLANS, PLANS, deskOf } from './layout.js';
+import { PLANS, deskOf, standardAt } from './layout.js';
 
 const seat = deskOf(PLANS.standard, 'engineer');
-const plans = ALL_PLANS.filter((p) =>
-  ['standard', 'standard-34x14', 'standard-22x20', 'tall'].includes(p.id),
-);
+const plans = [PLANS.standard, standardAt(34, 14), standardAt(40, 17), PLANS.tall];
 
 function run(crowd: Crowd, seconds: number, agents: AgentInput[], each?: () => void) {
   for (let t = 0; t < seconds; t += 0.05) {

@@ -7,8 +7,11 @@ import {
   breakSpot,
   deskOf,
   folderSlot,
+  TILE,
+  WALL_TILES,
   planFor,
   toWorld,
+  zoomFor,
   zoneOfStage,
   type ZoneId,
 } from './layout.js';
@@ -314,16 +317,32 @@ describe('layout', () => {
     expect(inside(plan.ownerDesk, plan.zones.owner.rect)).toBe(true);
   });
 
-  it('picks the plan that matches the screen shape', () => {
+  it('sizes the plan to fill the screen', () => {
     expect(planFor(1920, 1040).id).toBe('standard-34x14');
-    expect(planFor(1280, 680).id).toBe('standard-34x14');
-    expect(planFor(3440, 1380).id).toBe('standard-44x14');
+    expect(planFor(1280, 680).id).toBe('standard-40x17');
+    expect(planFor(3440, 1380).id).toBe('standard-53x17');
     expect(planFor(1100, 900).id).toBe('standard');
-    expect(planFor(1000, 960).id).toBe('standard-22x18');
+    expect(planFor(1000, 960).id).toBe('standard-25x20');
     expect(planFor(390, 760).id).toBe('tall');
-    // Near a boundary the current plan stays until another is clearly better.
-    const from = planFor(1.77 * 900, 900);
-    expect(planFor(1.77 * 900 + 15, 900, from).id).toBe(from.id);
+    // At its zoom, the floor and window wall cover the screen to within a tile each way.
+    for (const [w, h] of [
+      [1920, 1040],
+      [1440, 860],
+      [2560, 1380],
+      [3440, 1380],
+      [1000, 960],
+      [768, 980],
+    ] as const) {
+      const plan = planFor(w, h);
+      const tile = TILE * zoomFor(w, h);
+      expect(plan.floor.w * tile).toBeLessThanOrEqual(w);
+      expect(plan.floor.w * tile).toBeGreaterThan(w - tile);
+      expect((plan.floor.h + WALL_TILES) * tile).toBeLessThanOrEqual(h);
+      expect((plan.floor.h + WALL_TILES) * tile).toBeGreaterThan(h - tile);
+    }
+    // The same size gives the same plan object, so the scene isn't rebuilt.
+    const from = planFor(1700, 900);
+    expect(planFor(1701, 901, from)).toBe(from);
   });
 
   const stretched = ALL_PLANS.filter((p) => p.id.startsWith('standard-'));
@@ -358,13 +377,22 @@ describe('layout', () => {
       for (const b of desks.slice(k + 1))
         expect(Math.abs(a.x - b.x) >= 1.5 || Math.abs(a.y - b.y) >= 1.2).toBe(true);
     }
+    // Desks in a room line up: one column pitch and one row pitch, through the team's desk.
+    for (const r of roles) {
+      const core = deskOf(plan, r);
+      const room = plan.zones[deskZone[r]].rect;
+      for (const a of desks.filter((q) => inside(q, room))) {
+        const steps = [(a.x - core.x) / 2, (a.y - core.y) / 1.5];
+        for (const k of steps) expect(Math.abs(k - Math.round(k))).toBeLessThan(1e-6);
+      }
+    }
     for (const r of roles) {
       // Staff never take a team's own desk.
       const core = deskOf(plan, r);
       for (const a of desks)
         expect(Math.abs(a.x - core.x) >= 1.5 || Math.abs(a.y - core.y) >= 1.2).toBe(true);
     }
-    if (plan.floor.w >= 34) expect(desks.length).toBeGreaterThanOrEqual(8);
+    if (plan.floor.w >= 36) expect(desks.length).toBeGreaterThanOrEqual(8);
   });
 
   it('adds no staff to the designed plans', () => {

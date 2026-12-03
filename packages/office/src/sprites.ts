@@ -664,6 +664,64 @@ export function sofa(w = 36, color = 0x3f7c8c): Bitmap {
   return b;
 }
 
+/** Sofa covers, picked by a furniture variant. */
+export const SOFA_COLORS = [0x3f7c8c, 0x8c5a3f, 0x5c7a3a, 0x6b4c8c] as const;
+
+/** A floor lamp with a warm shade. */
+export function floorLamp(): Bitmap {
+  return fromGrid([
+    '..kkkk..',
+    '.kYYYYk.',
+    '.kYnnYk.',
+    'kYYnnYYk',
+    'kYYYYYYk',
+    'kkkkkkkk',
+    '...kk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '...gk...',
+    '..kggk..',
+    '.kggggk.',
+    '.kkkkkk.',
+  ]);
+}
+
+/** A grey filing cabinet with three drawers. */
+export function cabinet(): Bitmap {
+  return fromGrid(
+    [
+      'kkkkkkkkkkkk',
+      'kccccccccccK',
+      'kcqqqqqqqqcK',
+      'kcqqqkkqqqcK',
+      'kcqqqqqqqqcK',
+      'kccccccccccK',
+      'kcqqqqqqqqcK',
+      'kcqqqkkqqqcK',
+      'kcqqqqqqqqcK',
+      'kccccccccccK',
+      'kcqqqqqqqqcK',
+      'kcqqqkkqqqcK',
+      'kcqqqqqqqqcK',
+      'kccccccccccK',
+      'kccccccccccK',
+      'kGGGGGGGGGGk',
+      'kGGGGGGGGGGk',
+      'kkkkkkkkkkkk',
+    ],
+    { c: 0x9aa5b1, q: 0xb9c3cc, K: 0x5c6670 },
+  );
+}
+
 export function bookshelf(seed = 1): Bitmap {
   const w = 18;
   const h = 26;
@@ -1188,7 +1246,11 @@ export function furnitureBitmap(f: Furniture): Bitmap {
     case 'coffee':
       return coffeeMachine();
     case 'sofa':
-      return sofa(f.w);
+      return sofa(f.w, SOFA_COLORS[(f.variant ?? 0) % SOFA_COLORS.length]);
+    case 'lamp':
+      return floorLamp();
+    case 'cabinet':
+      return cabinet();
     case 'reception':
       return desk(f.w, f.h, 0xa0704a);
     case 'meeting':
