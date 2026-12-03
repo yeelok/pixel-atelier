@@ -118,9 +118,67 @@ export class GitService {
     await rm(seed, { recursive: true, force: true });
   }
 
-  /** Update the mirror from the remote (feature runs on existing repos). */
-  async fetchRemote(projectId: string): Promise<void> {
-    await this.git(['-C', this.mirrorPath(projectId), 'fetch', '--prune', 'origin']);
+  /**
+   * Update the mirror's branches from the remote, e.g. the default branch after a pull request
+   * was merged on GitHub. The refspec is explicit: a mirror made for a new app has the default
+   * `refs/remotes/origin/*` mapping, which would leave its own `main` behind. No `--prune`: run
+   * branches that live only in the mirror so far must survive. Pass `branches` to update only
+   * those, so a run branch the mirror has moved on (not yet pushed) isn't reset to the remote's.
+   */
+  async fetchRemote(projectId: string, branches?: string[]): Promise<void> {
+    const specs = branches
+      ? branches.map((b) => `+refs/heads/${b}:refs/heads/${b}`)
+      : ['+refs/heads/*:refs/heads/*'];
+    await this.git(['-C', this.mirrorPath(projectId), 'fetch', '--no-tags', 'origin', ...specs]);
+  }
+
+  /** The commit a branch points at in the mirror. */
+  async tip(projectId: string, branch: string): Promise<string> {
+    return this.git(['-C', this.mirrorPath(projectId), 'rev-parse', `refs/heads/${branch}`]);
+  }
+
+  /**
+   * Put a run branch back on top of the default branch after its earlier pull request was
+   * squash-merged. The squash commit has the same content as the branch had then, but not its
+   * history, so a later pull request from the old history would conflict with itself. The new
+   * commit has the branch's current content with `target` as its parent, so the pull request
+   * shows only what changed since the merge.
+   *
+   * `mergedAt` is the commit `target` pointed at right after that merge. If `target` has moved
+   * on since (someone else merged), nothing is rewritten and the pull request shows the conflict.
+   * Returns 'same' when the branch has nothing new to merge.
+   */
+  async carryOver(
+    projectId: string,
+    branch: string,
+    target: string,
+    mergedAt: string,
+  ): Promise<'ok' | 'same' | 'moved'> {
+    const mirror = this.mirrorPath(projectId);
+    const main = await this.tip(projectId, target);
+    const head = await this.tip(projectId, branch);
+    const tree = (ref: string) => this.git(['-C', mirror, 'rev-parse', `${ref}^{tree}`]);
+    if ((await tree(head)) === (await tree(main))) return 'same';
+    try {
+      await this.git(['-C', mirror, 'merge-base', '--is-ancestor', main, head]);
+      return 'ok';
+    } catch {
+      // Not on top of `target`: rebuild it below.
+    }
+    if (main !== mergedAt) return 'moved';
+    const message = await this.git(['-C', mirror, 'log', '-1', '--format=%B', head]);
+    const commit = await this.git([
+      '-C',
+      mirror,
+      'commit-tree',
+      await tree(head),
+      '-p',
+      main,
+      '-m',
+      message || 'chore: rework',
+    ]);
+    await this.git(['-C', mirror, 'update-ref', `refs/heads/${branch}`, commit]);
+    return 'ok';
   }
 
   /**
@@ -182,11 +240,15 @@ export class GitService {
     }
   }
 
-  /** Push branches from the mirror to the remote over SSH. */
+  /**
+   * Push branches from the mirror to the remote over SSH. `force` is for run branches, which only
+   * the factory writes: a plain force push, since `--force-with-lease` compares against the
+   * mirror's own branches (it fetches into `refs/heads/*`) and so would refuse every update.
+   */
   async push(projectId: string, refs: string[], opts: { force?: boolean } = {}): Promise<void> {
     if (!this.canUseRemote) throw new Error('no SSH key configured for the git service');
     const args = ['-C', this.mirrorPath(projectId), 'push', 'origin'];
-    if (opts.force) args.push('--force-with-lease');
+    if (opts.force) args.push('--force');
     await this.git([...args, ...refs.map((r) => `refs/heads/${r}:refs/heads/${r}`)]);
   }
 

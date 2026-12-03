@@ -48,5 +48,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ### Fixed
 - The local dev sandbox now stops its preview and app processes when the orchestrator shuts down (2026-12-03).
+- GitHub merges: after a pull request was merged, the factory's copy of the default branch stayed at the first commit, so the deploy shipped an empty app (seen as an `npm ci` failure) and a second run on the project would have started from it. A rework after a squash merge (e.g. a failed deploy) no longer opens a pull request that conflicts with the first one, and run branches are force-pushed plainly, since `--force-with-lease` refused every push from a mirror. A watchdog test no longer depends on the date (2026-12-04).
 - Office: people sitting on sofas, armchairs and beanbags are drawn in front of them; the walk back to work is a brisk walk instead of a run; when the orchestrator is unreachable the floor says so, and once it is back the page reloads the team and reopens the live stream (it used to stay empty and offline until a reload) (S4-Q53, 2026-12-03).
 - Docs consistency: architecture overview no longer mentions Gitea for the orchestrator; run lifecycle gains a terminal **Failed** state (owner stops a paused run) to match the `Stage` enum; FR-022 confirmed via ADR-0003; vision goals/non-goals/metrics tracked as Q-013 (2026-12-03).

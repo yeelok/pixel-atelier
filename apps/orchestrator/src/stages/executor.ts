@@ -532,7 +532,15 @@ export class FactoryExecutor implements StageExecutor {
     const branch = run.branch ?? branchName(run);
     const target = project.defaultBranch;
     if (project.repoUrl && provider?.handles(project.repoUrl) && git.canUseRemote) {
+      const mergedKey = `merged:${run.id}`;
       try {
+        await git.fetchRemote(project.id, [target]);
+        // A rework after this run's pull request was merged (e.g. the deploy failed).
+        const mergedAt = await store.getKv<string>(mergedKey);
+        if (mergedAt) {
+          const carried = await git.carryOver(project.id, branch, target, mergedAt);
+          if (carried === 'same') return target;
+        }
         await git.push(project.id, [branch], { force: true });
         const spec = (await store.latestArtifact(run.id, 'spec'))?.content ?? '';
         const pr = await provider.openPullRequest({
@@ -548,7 +556,8 @@ export class FactoryExecutor implements StageExecutor {
           number: pr.number,
           title: run.title,
         });
-        await git.fetchRemote(project.id);
+        await git.fetchRemote(project.id, [target]);
+        await store.setKv(mergedKey, await git.tip(project.id, target));
       } catch (err) {
         throw new Outcome({
           type: 'pause',

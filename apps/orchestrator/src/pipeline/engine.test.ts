@@ -188,7 +188,9 @@ describe('watchdog (FR-018)', () => {
   });
 
   it('pauses a run with no progress for 30 minutes, aborting the agent', async () => {
-    let clock = new Date('2026-12-03T10:00:00Z');
+    // Relative to the real time: the run's start is stamped with the real clock.
+    const t0 = Date.now();
+    let clock = new Date(t0);
     let aborted = false;
     let release: () => void = () => undefined;
     const executor = new ScriptedExecutor().on('spec', ({ signal }) => {
@@ -207,11 +209,11 @@ describe('watchdog (FR-018)', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(h.engine.activeRunIds()).toEqual([run.id]);
 
-    clock = new Date('2026-12-03T10:29:00Z');
+    clock = new Date(t0 + 29 * 60_000);
     await h.engine.checkStalled();
     expect(aborted).toBe(false);
 
-    clock = new Date('2026-12-03T10:31:00Z');
+    clock = new Date(t0 + 31 * 60_000);
     await h.engine.checkStalled();
     await h.settle();
     expect(aborted).toBe(true);
