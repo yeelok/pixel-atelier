@@ -147,7 +147,20 @@ export type FurnitureKind =
   | 'chair'
   | 'rack'
   | 'lamp'
-  | 'cabinet';
+  | 'cabinet'
+  | 'tv'
+  | 'arcade'
+  | 'foosball'
+  | 'pingpong'
+  | 'beanbag'
+  | 'vending'
+  | 'aquarium'
+  | 'armchair'
+  | 'sidetable'
+  | 'coatrack'
+  | 'trophy'
+  /** Drawn flat on the floor, under everything. */
+  | 'rug';
 
 /**
  * Furniture on the floor: bottom centre in tiles, art size in pixels, and how many pixel rows
@@ -483,19 +496,78 @@ function teamDesks(
 
 // ---------- filling stretched rooms ----------
 
-/** What each room puts along its walls when it has space: cycled, nearest the corner first. */
-const DECOR: Record<ZoneId, { back: Decor[]; side: Decor[]; sofa: boolean }> = {
-  product: { back: ['shelf', 'plant', 'cabinet', 'lamp'], side: ['plant', 'lamp'], sofa: true },
-  architecture: { back: ['shelf', 'lamp', 'plant'], side: ['plant', 'cabinet'], sofa: true },
-  engineering: { back: ['cabinet', 'plant', 'shelf', 'lamp'], side: ['plant', 'lamp'], sofa: true },
-  qa: { back: ['cabinet', 'lamp', 'plant'], side: ['plant', 'cabinet'], sofa: true },
-  break: { back: ['plant', 'lamp'], side: ['plant', 'lamp'], sofa: true },
-  review: { back: ['shelf', 'plant', 'lamp'], side: ['plant', 'cabinet'], sofa: true },
-  reception: { back: ['plant', 'lamp'], side: ['plant', 'lamp'], sofa: true },
-  owner: { back: ['shelf', 'lamp', 'plant'], side: ['plant', 'lamp'], sofa: true },
-  ops: { back: ['rack', 'cabinet'], side: ['rack', 'plant'], sofa: false },
-};
-type Decor = 'plant' | 'shelf' | 'cabinet' | 'lamp' | 'rack';
+type Decor = 'plant' | 'shelf' | 'cabinet' | 'lamp' | 'rack' | 'tv' | 'coatrack' | 'trophy';
+
+/** Things with seats or a place to stand: a game corner, a ping-pong table, armchairs... */
+type Feature =
+  'gaming' | 'tv' | 'arcades' | 'foosball' | 'pingpong' | 'vending' | 'aquarium' | 'armchairs';
+
+/**
+ * How each room fills spare floor: features first (rest rooms only), then a sofa, then things
+ * along the back wall and the side walls, cycled, nearest the corner first.
+ */
+const DECOR: Record<ZoneId, { features: Feature[]; back: Decor[]; side: Decor[]; sofa: boolean }> =
+  {
+    product: {
+      features: [],
+      back: ['shelf', 'plant', 'cabinet', 'lamp'],
+      side: ['plant', 'lamp'],
+      sofa: true,
+    },
+    architecture: {
+      features: [],
+      back: ['shelf', 'lamp', 'plant'],
+      side: ['plant', 'cabinet'],
+      sofa: true,
+    },
+    engineering: {
+      features: [],
+      back: ['cabinet', 'plant', 'shelf', 'lamp'],
+      side: ['plant', 'lamp'],
+      sofa: true,
+    },
+    qa: {
+      features: [],
+      back: ['cabinet', 'lamp', 'plant'],
+      side: ['plant', 'cabinet'],
+      sofa: true,
+    },
+    break: {
+      features: ['gaming', 'tv', 'arcades', 'vending', 'foosball'],
+      back: ['plant', 'lamp'],
+      side: ['plant', 'lamp'],
+      sofa: true,
+    },
+    review: {
+      features: [],
+      back: ['shelf', 'plant', 'lamp'],
+      side: ['plant', 'cabinet'],
+      sofa: true,
+    },
+    reception: {
+      features: ['aquarium', 'armchairs'],
+      back: ['plant', 'coatrack', 'lamp'],
+      side: ['plant', 'lamp'],
+      sofa: true,
+    },
+    owner: {
+      features: ['tv', 'armchairs'],
+      back: ['trophy', 'shelf', 'lamp'],
+      side: ['plant', 'coatrack'],
+      sofa: true,
+    },
+    ops: { features: [], back: ['rack', 'cabinet'], side: ['rack', 'plant'], sofa: false },
+  };
+
+/** What the hall gets either side of the lounge, nearest first, before its sofa corners. */
+const HALL_FEATURES: Feature[] = [
+  'gaming',
+  'pingpong',
+  'arcades',
+  'foosball',
+  'vending',
+  'aquarium',
+];
 
 function decor(kind: Decor, at: Point, seed: number): Furniture {
   switch (kind) {
@@ -509,6 +581,12 @@ function decor(kind: Decor, at: Point, seed: number): Furniture {
       return { kind: 'lamp', at, w: 8, h: 22, foot: 3 };
     case 'rack':
       return { kind: 'rack', at, w: 14, h: 28, foot: 8 };
+    case 'tv':
+      return { kind: 'tv', at, w: 30, h: 22, foot: 6 };
+    case 'coatrack':
+      return { kind: 'coatrack', at, w: 10, h: 24, foot: 3 };
+    case 'trophy':
+      return { kind: 'trophy', at, w: 18, h: 26, foot: 6 };
   }
 }
 
@@ -526,20 +604,136 @@ const grow = (r: Rect, d: number): Rect => ({
   h: r.h + 2 * d,
 });
 
-/** A sofa with two seats on it, facing the room. */
-function sofaWithSeats(
+/** Furniture that goes together, its spots, and floor that must stay free to reach them. */
+type Group = { furniture: Furniture[]; spots: SpotSpec[]; reserve: Rect[] };
+
+const standAt = (
   id: string,
-  at: Point,
-  variant: number,
-): { f: Furniture; spots: SpotSpec[] } {
+  x: number,
+  y: number,
+  facing: 'front' | 'back',
+  stay: [number, number],
+  group?: string,
+): SpotSpec => ({
+  ...stand(id, x, y, stay, 6, group === undefined ? {} : { group }),
+  facing,
+});
+const sitAt = (
+  id: string,
+  x: number,
+  y: number,
+  group: string,
+  facing: 'front' | 'back',
+): SpotSpec => ({
+  ...seat(id, x, y, group, [20, 45]),
+  facing,
+  zBias: 4,
+});
+
+/** A sofa with two seats on it, facing the room. Only its base blocks the floor. */
+function sofaGroup(id: string, at: Point, variant: number): Group {
   return {
-    // Only the base blocks the floor, so the cushion is always next to open floor.
-    f: { kind: 'sofa', at, w: 40, h: 16, foot: 4, variant },
-    spots: [-0.65, 0.65].map((dx, i) => ({
-      ...seat(`${id}-${String(i + 1)}`, at.x + dx, at.y - 0.3, id, [20, 40]),
-      zBias: 4,
-    })),
+    furniture: [{ kind: 'sofa', at, w: 40, h: 16, foot: 4, variant }],
+    spots: [-0.65, 0.65].map((dx, i) =>
+      sitAt(`${id}-${String(i + 1)}`, at.x + dx, at.y - 0.3, id, 'front'),
+    ),
+    reserve: [{ x: at.x - 1.25, y: at.y - 1.5, w: 2.5, h: 0.5 }],
   };
+}
+
+/** A feature anchored at `at` (the bottom centre of its main piece). */
+function featureGroup(kind: Feature, id: string, at: Point, seed: number): Group {
+  const { x, y } = at;
+  switch (kind) {
+    case 'gaming':
+      // A TV and console with two beanbags in front, on a rug; players sit facing the screen.
+      return {
+        furniture: [
+          { kind: 'rug', at: { x, y: y + 1.6 }, w: 60, h: 28, foot: 0, variant: seed },
+          { kind: 'tv', at, w: 30, h: 22, foot: 6 },
+          ...[-0.9, 0.9].map((dx, i): Furniture => ({
+            kind: 'beanbag',
+            at: { x: x + dx, y: y + 1.2 },
+            w: 14,
+            h: 10,
+            foot: 3,
+            variant: seed + i,
+          })),
+        ],
+        spots: [-0.9, 0.9].map((dx, i) =>
+          sitAt(`${id}-${String(i + 1)}`, x + dx, y + 0.95, id, 'back'),
+        ),
+        reserve: [{ x: x - 1.6, y, w: 3.2, h: 0.55 }],
+      };
+    case 'arcades':
+      return {
+        furniture: [-0.55, 0.55].map((dx, i): Furniture => ({
+          kind: 'arcade',
+          at: { x: x + dx, y },
+          w: 14,
+          h: 28,
+          foot: 8,
+          variant: seed + i,
+        })),
+        spots: [-0.55, 0.55].map((dx, i) =>
+          standAt(`${id}-${String(i + 1)}`, x + dx, y + 0.45, 'back', [12, 30], id),
+        ),
+        reserve: [{ x: x - 1.1, y, w: 2.2, h: 1 }],
+      };
+    case 'foosball':
+      return {
+        furniture: [{ kind: 'foosball', at, w: 32, h: 18, foot: 8 }],
+        spots: [-1.35, 1.35].map((dx, i) =>
+          standAt(`${id}-${String(i + 1)}`, x + dx, y - 0.25, 'front', [15, 30], id),
+        ),
+        reserve: [{ x: x - 1.9, y: y - 1.2, w: 3.8, h: 1.4 }],
+      };
+    case 'pingpong':
+      return {
+        furniture: [{ kind: 'pingpong', at, w: 40, h: 22, foot: 10 }],
+        spots: [-1.65, 1.65].map((dx, i) =>
+          standAt(`${id}-${String(i + 1)}`, x + dx, y - 0.35, 'front', [15, 30], id),
+        ),
+        reserve: [{ x: x - 2.2, y: y - 1.4, w: 4.4, h: 1.6 }],
+      };
+    case 'tv':
+      // A TV on its own, where there's no room for the beanbags: people stand and watch.
+      return {
+        furniture: [{ kind: 'tv', at, w: 30, h: 22, foot: 6 }],
+        spots: [standAt(id, x, y + 0.5, 'back', [10, 25])],
+        reserve: [{ x: x - 1, y, w: 2, h: 0.9 }],
+      };
+    case 'vending':
+      return {
+        furniture: [{ kind: 'vending', at, w: 16, h: 28, foot: 8 }],
+        spots: [standAt(id, x, y + 0.45, 'back', [4, 8])],
+        reserve: [{ x: x - 0.6, y, w: 1.2, h: 0.9 }],
+      };
+    case 'aquarium':
+      return {
+        furniture: [{ kind: 'aquarium', at, w: 30, h: 22, foot: 6 }],
+        spots: [standAt(id, x, y + 0.45, 'back', [8, 16])],
+        reserve: [{ x: x - 1, y, w: 2, h: 0.9 }],
+      };
+    case 'armchairs':
+      return {
+        furniture: [
+          { kind: 'sidetable', at, w: 10, h: 12, foot: 4 },
+          ...[-0.95, 0.95].map((dx, i): Furniture => ({
+            kind: 'armchair',
+            at: { x: x + dx, y },
+            w: 16,
+            h: 16,
+            foot: 4,
+            variant: seed + i,
+          })),
+        ],
+        spots: [-0.95, 0.95].map((dx, i) =>
+          sitAt(`${id}-${String(i + 1)}`, x + dx, y - 0.3, id, 'front'),
+        ),
+        reserve: [{ x: x - 1.5, y: y - 1.5, w: 3, h: 0.5 }],
+      };
+  }
 }
 
 /** Somewhere to put things: furniture fits if it keeps `gap` tiles from everything taken. */
@@ -560,15 +754,26 @@ class Floor {
     this.furniture.push(f);
     this.taken.push(box(f));
   }
-  /** A sofa at the first of `at` with room for it and space in front to sit down. */
-  sofa(id: string, at: Point[], variant: number): boolean {
+  /** A group at the first anchor where all of it fits, with its reserved floor kept clear. */
+  group(make: (at: Point) => Group, at: Point[]): boolean {
     for (const a of at) {
-      const s = sofaWithSeats(id, a, variant);
-      const front: Rect = { x: a.x - 1.25, y: a.y - 1.5, w: 2.5, h: 0.5 };
-      if (!this.fits(s.f, [front])) continue;
-      this.put(s.f);
-      this.taken.push(front);
-      this.spots.push(...s.spots);
+      const g = make(a);
+      // Rugs only need to stay off other things, not keep a walking gap.
+      // The floor kept free to stand on needs no gap of its own.
+      const ok =
+        g.furniture.every((f) => this.fits(f, [], f.kind === 'rug' ? 0.05 : 0.3)) &&
+        !g.reserve.some((q) => this.taken.some((k) => overlaps(grow(q, 0.05), k)));
+      const r = this.bounds;
+      const within = (q: Rect) =>
+        q.x >= r.x && q.y >= r.y && q.x + q.w <= r.x + r.w && q.y + q.h <= r.y + r.h;
+      // Its spots and the floor in front of it stay inside the room too.
+      const inside = [...g.reserve, ...g.spots.map((q) => ({ ...q.feet, w: 0, h: 0 }))].every(
+        within,
+      );
+      if (!ok || !inside) continue;
+      for (const f of g.furniture) this.put(f);
+      this.taken.push(...g.reserve);
+      this.spots.push(...g.spots);
       return true;
     }
     return false;
@@ -582,12 +787,15 @@ class Floor {
     let last: Point | null = null;
     for (const at of points) {
       if (last && Math.hypot(at.x - last.x, at.y - last.y) < spacing) continue;
-      const kind = kinds[n % kinds.length] ?? 'plant';
-      const f = decor(kind, at, seed + n);
-      if (!this.fits(f)) continue;
-      this.put(f);
-      last = at;
-      n++;
+      // The next kind in turn, or the one after it if that doesn't fit here.
+      for (let k = 0; k < kinds.length; k++) {
+        const f = decor(kinds[(n + k) % kinds.length] ?? 'plant', at, seed + n);
+        if (!this.fits(f)) continue;
+        this.put(f);
+        last = at;
+        n += k + 1;
+        break;
+      }
     }
   }
 }
@@ -600,9 +808,9 @@ const steps = (from: number, to: number, step = 0.25): number[] => {
 };
 
 /**
- * Fill a stretched room's spare floor: a sofa if there is room, then shelves, cabinets, lamps
- * and plants along the back wall, the side walls and (plants only) the front, clear of the
- * desks, doorways, folders, spots and the name plate.
+ * Fill a stretched room's spare floor: its features (a game corner, armchairs, an aquarium...)
+ * and a sofa where they fit, then shelves, cabinets, lamps and plants along the back wall, the
+ * side walls and the front, clear of the desks, doorways, folders, spots and the name plate.
  */
 function dressRoom(id: ZoneId, r: Rect, taken: Rect[], seed: number): Floor {
   const fl = new Floor({ x: r.x + 0.15, y: r.y + 0.05, w: r.w - 0.3, h: r.h - 0.2 }, [
@@ -612,15 +820,26 @@ function dressRoom(id: ZoneId, r: Rect, taken: Rect[], seed: number): Floor {
   ]);
   const kit = DECOR[id];
   const c = center(r);
+  // Anchors from the back wall forward, from the middle outward.
+  const along = steps(0, r.w / 2, 0.5).flatMap((d) => (d === 0 ? [c.x] : [c.x + d, c.x - d]));
+  const anchors = steps(r.y + 1.75, r.y + r.h - 0.2, 0.25).flatMap((y) =>
+    along.map((x) => ({ x, y })),
+  );
+  let gaming = false;
+  for (const [i, f] of kit.features.entries()) {
+    // A room with a game corner already has its TV.
+    if (f === 'tv' && gaming) continue;
+    const placed = fl.group((at) => featureGroup(f, `${f}-${id}`, at, seed + i), anchors);
+    if (f === 'gaming') gaming = placed;
+  }
   if (kit.sofa && r.w * r.h >= 30) {
     // Against the front wall, or the back wall if the front is taken; a second in big rooms.
-    const along = steps(0, r.w / 2 - 1.5, 0.5).flatMap((d) => [c.x + d, c.x - d]);
     const at = [r.y + r.h - 0.25, r.y + 2.2].flatMap((y) => along.map((x) => ({ x, y })));
-    if (fl.sofa(`sofa-${id}`, at, seed) && r.w * r.h >= 60) fl.sofa(`sofa-${id}-b`, at, seed + 1);
+    const sofa = (n: string, v: number) => fl.group((a) => sofaGroup(n, a, v), at);
+    if (sofa(`sofa-${id}`, seed) && r.w * r.h >= 60) sofa(`sofa-${id}-b`, seed + 1);
   }
-  const backY = r.y + 1.75;
   fl.line(
-    steps(r.x + r.w - 0.75, r.x + 0.75).map((x) => ({ x, y: backY })),
+    steps(r.x + r.w - 0.75, r.x + 0.75).map((x) => ({ x, y: r.y + 1.75 })),
     kit.back,
     seed,
   );
@@ -639,24 +858,35 @@ function dressRoom(id: ZoneId, r: Rect, taken: Rect[], seed: number): Floor {
   return fl;
 }
 
-/** Sofa corners either side of the hall lounge, each with a plant, where the hall is big enough. */
+/**
+ * The hall either side of the lounge: a game corner, ping-pong, arcade machines, foosball,
+ * drinks and a fish tank, nearest first, then sofa corners in what is left.
+ */
 function dressHall(p: PlanSpec, taken: Rect[]): Floor {
   const fl = new Floor({ x: 0.5, y: 0.5, w: p.floor.w - 1, h: p.floor.h - 1 }, [
     // A corridor along every room wall, wider outside the doorways, and the lounge stay open.
     ...Object.values(p.rooms).flatMap((r) => [
-      grow(r, 0.9),
+      grow(r, 0.6),
       ...doorways(r, p.floor).map((d) => grow(d, 1.2)),
     ]),
     { x: p.lounge.x - 3, y: p.lounge.y - 1.6, w: 6, h: 3 },
     ...taken,
   ]);
   const l = p.lounge;
+  const ys = steps(l.y - 1, l.y + 1.6, 0.5);
+  // Most wanted first, each at the free place nearest the lounge, alternating sides.
+  const near: Point[] = [];
+  for (let d = 4.2; d < p.floor.w; d += 0.5)
+    for (const side of [-1, 1]) near.push(...ys.map((y) => ({ x: l.x + side * d, y })));
+  for (const [i, f] of HALL_FEATURES.entries())
+    fl.group((a) => featureGroup(f, `${f}-hall`, a, i + 2), near);
   let n = 0;
   for (const side of [-1, 1])
     for (let d = 4.2; d < p.floor.w; d += 0.5) {
       const x = l.x + side * d;
       const at = [l.y + 0.6, l.y + 1.1, l.y + 0.1].map((y) => ({ x, y }));
-      if (!fl.sofa(`sofa-hall-${String(n + 1)}`, at, n + 1)) continue;
+      const id = `sofa-hall-${String(n + 1)}`;
+      if (!fl.group((a) => sofaGroup(id, a, n + 1), at)) continue;
       n++;
       const last = fl.furniture.at(-1);
       if (last) fl.line([{ x: x + side * 1.9, y: last.at.y }], ['plant', 'lamp'], n);
@@ -728,8 +958,9 @@ function makePlan(p: PlanSpec): Plan {
   }
   const owner = p.rooms.owner;
   const ob = ZONE_SIZE.owner;
+  // In a stretched office the desk keeps to the left, leaving the right for a TV and armchairs.
   const ownerDesk = {
-    x: owner.x + place(OWNER_DESK_AT.x, ob.w, owner.w),
+    x: owner.x + place(OWNER_DESK_AT.x, ob.w, owner.w, p.staff ? 'start' : undefined),
     y: owner.y + place(OWNER_DESK_AT.y, ob.h, owner.h),
   };
   if (p.staff) {
@@ -743,7 +974,8 @@ function makePlan(p: PlanSpec): Plan {
       { x: p.doorX - 1.3, y: p.floor.h - 2.6, w: 2.6, h: 2.6 },
       { x: bk.x + 0.5, y: bk.y + 1, w: 3.6, h: 2.6 },
       ...furniture.map((f) => grow(box(f), 0.2)),
-      ...spots.map((q) => ({ x: q.feet.x - 0.8, y: q.feet.y - 1.2, w: 1.6, h: 1.9 })),
+      // Someone at a spot: their body above the feet and a little room around.
+      ...spots.map((q) => ({ x: q.feet.x - 0.6, y: q.feet.y - 0.9, w: 1.2, h: 1.4 })),
     ];
     for (const [i, id] of ZONE_IDS.entries()) {
       const r = p.rooms[id];

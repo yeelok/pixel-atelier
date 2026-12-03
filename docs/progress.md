@@ -54,6 +54,7 @@ Each links to an ADR or doc where it matters. Review these first.
 - 2026-12-03: The office fills the window (S4-Q47–Q48). The standard plan stays as it is and grows open-office annexes (up to 48 staff desks on an ultrawide) at the sides or along the front; phones get a tall plan. It switches live on resize. Routes, spots and desks are tested in the grown plans.
 - 2026-12-03: Desks inside the rooms (S4-Q49). The annexes are gone; the standard plan's rooms stretch to the window (each axis mapped through the room edges, whole tiles), furniture stays anchored to its wall or the middle, and the team rooms fill with staff desks (about 10 at 1920 × 1080, up to 31 on an ultrawide).
 - 2026-12-03: The office fills the whole window (S4-Q50): zoom first, then a floor sized in whole tiles to fit, so any window size gets its own stretched plan. Staff desks are on an aligned grid; sofas, shelves, cabinets, lamps, plants and racks fill spare floor in the rooms and hall.
+- 2026-12-03: Rest areas (S4-Q51): game corner, TVs, arcades, foosball, ping-pong, drinks, aquarium, armchairs, coat stand and trophy case in the break room, reception, your office and the hall, placed as whole groups with their spots.
 
 - 2026-12-03: Office as the home page, with bigger, livelier people (S4-Q41–Q45).
   - `/` is the office, full screen with no header (S4-Q46). A bottom bar shows status and the latest message, and opens every dashboard feature as a panel (N, R, I, A, T, G, ?, M, F keys). Runs open in a drawer. The list view is `/dashboard`.

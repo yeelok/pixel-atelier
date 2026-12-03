@@ -506,7 +506,13 @@ export class OfficeRenderer {
         f.kind === 'shelf'
           ? `shelf${String(f.variant ?? 1)}`
           : `${f.kind}:${String(f.w)}:${String(f.variant ?? 0)}`;
-      this.place(key, () => furnitureBitmap(f), f.at);
+      // Rugs lie on the floor, under everyone.
+      this.place(
+        key,
+        () => furnitureBitmap(f),
+        f.at,
+        f.kind === 'rug' ? this.backdrop : this.actors,
+      );
       if (f.kind === 'rack') this.racks.push(px(f.at));
       if (f.kind === 'bench') this.ciLamp.position.set(f.at.x * TILE + 9, f.at.y * TILE - 12);
     }

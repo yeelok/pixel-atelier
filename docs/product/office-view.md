@@ -38,6 +38,17 @@ The floor plan follows the pipeline, so a job physically moves through the offic
 
 Furniture keeps its place in its room: things by a wall stay against that wall, and things in the middle stay in the middle. Room edges land on whole tiles. Staff desks in a room sit on one grid, 2 tiles between columns and 1.5 between rows, lined up with the team's own desk; a room with space for fewer than three keeps the designed layout. Temp hires take the spare desks nearest their team's own desk; a staffer sitting there steps away until the temp leaves. Whatever floor is left gets a sofa (with seats people use on breaks), then shelves, filing cabinets, floor lamps and plants along the walls; the server room gets more racks. Doorways, the way in, the folder corner and the space around desks stay clear.
 
+**Rest areas (S4-Q51).** The break room, reception, your office and the hall get things to do, each with a spot people wander to:
+
+| Where | What it tries, in order |
+|---|---|
+| Break room | A game corner (TV and console, two beanbags on a rug), else a TV; arcade machines, a drinks machine, foosball |
+| Reception | An aquarium, armchairs with a side table, a coat stand |
+| Your office | A TV, armchairs, a trophy case and shelves (your desk keeps to the left wall) |
+| Hall, either side of the lounge | A game corner, ping-pong, arcade machines, foosball, a drinks machine, an aquarium, then sofa corners |
+
+What fits depends on the window. At 2000 × 950 the hall gets a game corner and ping-pong, the break room and your office a TV, and reception an aquarium; an ultrawide gets nearly everything.
+
 Background staff are scenery, not agents. They have no name tag, can't be selected, and never count in the status bar. They work and take breaks on their own seeded rhythm, wandering to the same coffee, sofas and windows as the agents.
 
 **Jobs as objects:** each job is a coloured **folder/ticket card**, one colour per project. When a stage hands off, an agent walks the folder to the next zone. Approval gates appear as a folder landing on *your* desk with a glow and a badge (FR-019).

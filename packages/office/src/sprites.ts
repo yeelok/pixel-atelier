@@ -722,6 +722,223 @@ export function cabinet(): Bitmap {
   );
 }
 
+const K = PALETTE.k ?? 0;
+
+/** A TV on a low cabinet, a game on screen and a console underneath. */
+export function tvStand(): Bitmap {
+  const b = bitmap(30, 22);
+  fillRect(b, 2, 0, 26, 15, K);
+  fillRect(b, 4, 2, 22, 8, 0x4c6ef5); // sky
+  fillRect(b, 4, 10, 22, 3, 0x37b24d); // ground
+  fillRect(b, 18, 9, 5, 1, 0x37b24d); // hill
+  fillRect(b, 19, 8, 3, 1, 0x37b24d);
+  fillRect(b, 20, 3, 4, 1, 0xf8f9fa); // cloud
+  fillRect(b, 7, 7, 2, 3, 0xe03131); // the player
+  fillRect(b, 7, 6, 2, 1, 0xf1c27d);
+  setPx(b, 13, 5, 0xfcc419); // a coin
+  fillRect(b, 15, 7, 3, 2, 0xa0522d); // a block
+  fillRect(b, 13, 15, 4, 1, 0x4a4f57); // neck
+  fillRect(b, 0, 16, 30, 6, 0x6b4a2f); // cabinet
+  strokeRect(b, 0, 16, 30, 6, K);
+  fillRect(b, 15, 17, 1, 4, K);
+  fillRect(b, 3, 17, 8, 3, 0xdee2e6); // console
+  setPx(b, 4, 18, 0x51cf66);
+  setPx(b, 22, 19, 0xfcc419);
+  return b;
+}
+
+const ARCADE = [0x5f3dc4, 0xc92a2a, 0x1971c2] as const;
+
+/** An arcade cabinet. */
+export function arcadeCabinet(variant = 0): Bitmap {
+  const body = ARCADE[variant % ARCADE.length] ?? 0x5f3dc4;
+  const b = bitmap(14, 28, body);
+  fillRect(b, 1, 1, 12, 4, 0xfcc419); // marquee
+  fillRect(b, 3, 2, 8, 1, shade(body, 0.6));
+  fillRect(b, 2, 6, 10, 8, 0x111418); // screen
+  for (const [x, y, c] of [
+    [4, 8, 0xff6b6b],
+    [8, 9, 0x51cf66],
+    [6, 11, 0xfcc419],
+    [9, 7, 0x74c0fc],
+  ] as const)
+    fillRect(b, x, y, 2, 1, c);
+  fillRect(b, 1, 15, 12, 3, shade(body, 1.3)); // controls
+  setPx(b, 4, 15, 0xe03131);
+  setPx(b, 4, 16, 0x4a4f57);
+  setPx(b, 8, 16, 0x4dabf7);
+  setPx(b, 10, 16, 0xfcc419);
+  fillRect(b, 6, 21, 2, 2, 0xf59f00); // coin slot
+  fillRect(b, 1, 25, 12, 2, shade(body, 0.55));
+  strokeRect(b, 0, 0, 14, 28, K);
+  return b;
+}
+
+/** A foosball table, rods sticking out either side. */
+export function foosballTable(): Bitmap {
+  const b = bitmap(32, 18);
+  fillRect(b, 2, 0, 28, 12, 0x7a4b2a);
+  strokeRect(b, 2, 0, 28, 12, K);
+  fillRect(b, 4, 2, 24, 8, 0x2f9e44);
+  fillRect(b, 15, 2, 2, 8, 0xd3f9d8);
+  fillRect(b, 4, 5, 2, 2, 0xd3f9d8);
+  fillRect(b, 26, 5, 2, 2, 0xd3f9d8);
+  for (const [i, y] of [3, 5, 7, 9].entries()) {
+    fillRect(b, 0, y, 32, 1, 0xadb5bd);
+    for (let x = 7 + (i % 2) * 3; x < 27; x += 6) setPx(b, x, y, i < 2 ? 0xe03131 : 0x1c7ed6);
+  }
+  fillRect(b, 4, 12, 2, 6, 0x4a2f1b);
+  fillRect(b, 26, 12, 2, 6, 0x4a2f1b);
+  fillRect(b, 6, 15, 20, 1, 0x4a2f1b);
+  return b;
+}
+
+/** A ping-pong table with its net and a paddle. */
+export function pingPongTable(): Bitmap {
+  const b = bitmap(40, 22);
+  fillRect(b, 0, 0, 40, 13, 0x1c7ed6);
+  strokeRect(b, 0, 0, 40, 13, 0xf8f9fa);
+  fillRect(b, 1, 6, 38, 1, 0xf8f9fa);
+  fillRect(b, 19, 0, 2, 13, 0x343a40); // net
+  fillRect(b, 19, 0, 2, 1, 0xf8f9fa);
+  fillRect(b, 0, 13, 40, 2, 0x1864ab);
+  fillRect(b, 7, 3, 3, 2, 0xe03131); // paddle
+  setPx(b, 10, 5, 0x8a5a3b);
+  setPx(b, 29, 9, 0xf8f9fa); // ball
+  fillRect(b, 3, 15, 2, 7, 0x495057);
+  fillRect(b, 35, 15, 2, 7, 0x495057);
+  fillRect(b, 17, 15, 6, 5, 0x495057);
+  return b;
+}
+
+const BEANBAGS = [0xe8590c, 0x7048e8, 0x2f9e44, 0xe64980] as const;
+
+/** A slouchy beanbag. */
+export function beanbag(variant = 0): Bitmap {
+  const c = BEANBAGS[variant % BEANBAGS.length] ?? 0xe8590c;
+  const b = bitmap(14, 10);
+  const rows: [number, number][] = [
+    [4, 6],
+    [2, 10],
+    [1, 12],
+    [1, 12],
+    [0, 14],
+    [0, 14],
+    [0, 14],
+    [0, 14],
+    [1, 12],
+    [2, 10],
+  ];
+  for (const [y, [x, w]] of rows.entries()) {
+    fillRect(b, x, y, w, 1, y < 4 ? shade(c, 1.2) : y > 7 ? shade(c, 0.7) : c);
+    setPx(b, x, y, K);
+    setPx(b, x + w - 1, y, K);
+  }
+  fillRect(b, 4, 0, 6, 1, K);
+  fillRect(b, 2, 9, 10, 1, K);
+  fillRect(b, 4, 3, 6, 1, shade(c, 0.8)); // the dent
+  return b;
+}
+
+/** A drinks machine. */
+export function vendingMachine(): Bitmap {
+  const b = bitmap(16, 28, 0xc92a2a);
+  fillRect(b, 2, 2, 9, 18, 0x1f2933);
+  const cans = [0xfcc419, 0x51cf66, 0x4dabf7, 0xf8f9fa];
+  for (let row = 0; row < 4; row++)
+    for (let col = 0; col < 3; col++)
+      fillRect(b, 3 + col * 3, 3 + row * 4, 2, 3, cans[(row + col) % cans.length] ?? 0xffffff);
+  for (let y = 3; y < 10; y += 2) fillRect(b, 12, y, 2, 1, 0xdee2e6); // keypad
+  fillRect(b, 12, 12, 2, 2, 0xf59f00); // coin slot
+  fillRect(b, 2, 22, 9, 3, 0x111418); // tray
+  fillRect(b, 3, 25, 10, 1, 0xf8f9fa);
+  strokeRect(b, 0, 0, 16, 28, K);
+  return b;
+}
+
+/** A fish tank on a cabinet. */
+export function aquarium(): Bitmap {
+  const b = bitmap(30, 22);
+  fillRect(b, 0, 0, 30, 14, K);
+  fillRect(b, 1, 1, 28, 12, 0x4dabf7);
+  fillRect(b, 1, 1, 28, 2, 0x99e9f2);
+  fillRect(b, 1, 11, 28, 2, 0xe9c46a);
+  fillRect(b, 4, 6, 1, 5, 0x2f9e44);
+  fillRect(b, 5, 8, 1, 3, 0x37b24d);
+  fillRect(b, 24, 7, 1, 4, 0x2f9e44);
+  fillRect(b, 25, 5, 1, 6, 0x37b24d);
+  fillRect(b, 10, 5, 3, 2, 0xff922b); // fish
+  setPx(b, 9, 5, 0xff922b);
+  setPx(b, 9, 6, 0xff922b);
+  setPx(b, 12, 5, K);
+  fillRect(b, 18, 8, 2, 1, 0xfcc419);
+  setPx(b, 17, 8, 0xfcc419);
+  setPx(b, 21, 3, 0xf8f9fa); // bubbles
+  setPx(b, 22, 1, 0xf8f9fa);
+  fillRect(b, 1, 14, 28, 8, 0x5c3d2e);
+  strokeRect(b, 1, 14, 28, 8, K);
+  fillRect(b, 15, 15, 1, 6, K);
+  return b;
+}
+
+const ARMCHAIRS = [0x8c5a3f, 0x3f7c8c, 0x6b4c8c] as const;
+
+/** A single armchair. */
+export function armchair(variant = 0): Bitmap {
+  return sofa(16, ARMCHAIRS[variant % ARMCHAIRS.length]);
+}
+
+/** A little round table with a cup on it. */
+export function sideTable(): Bitmap {
+  const b = bitmap(10, 12);
+  fillRect(b, 1, 3, 8, 3, 0xc8a27a);
+  fillRect(b, 2, 2, 6, 1, 0xc8a27a);
+  strokeRect(b, 1, 2, 8, 4, K);
+  fillRect(b, 4, 0, 2, 2, 0xe03131); // a cup
+  fillRect(b, 4, 6, 2, 5, 0x5c3d2e);
+  fillRect(b, 2, 11, 6, 1, 0x5c3d2e);
+  return b;
+}
+
+/** A coat stand with a coat and a scarf on it. */
+export function coatRack(): Bitmap {
+  const b = bitmap(10, 24);
+  fillRect(b, 4, 2, 2, 20, 0x6b4a2f);
+  fillRect(b, 1, 2, 8, 1, 0x6b4a2f);
+  setPx(b, 1, 3, 0x6b4a2f);
+  setPx(b, 8, 3, 0x6b4a2f);
+  fillRect(b, 0, 4, 4, 9, 0x364fc7); // coat
+  fillRect(b, 1, 13, 2, 1, 0x364fc7);
+  fillRect(b, 6, 4, 3, 6, 0xe03131); // scarf
+  setPx(b, 7, 10, 0xe03131);
+  fillRect(b, 2, 22, 6, 2, 0x4a2f1b);
+  return b;
+}
+
+/** A glass case of trophies. */
+export function trophyCase(): Bitmap {
+  const b = bitmap(18, 26, 0x6b4a2f);
+  fillRect(b, 2, 2, 14, 19, 0xc5f6fa);
+  fillRect(b, 2, 9, 14, 1, 0x6b4a2f);
+  fillRect(b, 2, 15, 14, 1, 0x6b4a2f);
+  const cup = (x: number, y: number, c: number) => {
+    fillRect(b, x, y, 3, 2, c);
+    setPx(b, x + 1, y + 2, c);
+    fillRect(b, x, y + 3, 3, 1, c);
+  };
+  cup(4, 4, 0xfcc419);
+  cup(11, 4, 0xadb5bd);
+  cup(7, 11, 0xfcc419);
+  fillRect(b, 4, 17, 2, 3, 0xe67700); // medals
+  fillRect(b, 11, 17, 2, 3, 0xfcc419);
+  fillRect(b, 2, 22, 14, 3, shade(0x6b4a2f, 0.75));
+  strokeRect(b, 0, 0, 18, 26, K);
+  return b;
+}
+
+/** Rug colours, picked by a furniture variant. */
+export const RUG_COLORS = [0x5f3dc4, 0x2b8a3e, 0xc2255c, 0x1864ab] as const;
+
 export function bookshelf(seed = 1): Bitmap {
   const w = 18;
   const h = 26;
@@ -1249,6 +1466,30 @@ export function furnitureBitmap(f: Furniture): Bitmap {
       return sofa(f.w, SOFA_COLORS[(f.variant ?? 0) % SOFA_COLORS.length]);
     case 'lamp':
       return floorLamp();
+    case 'tv':
+      return tvStand();
+    case 'arcade':
+      return arcadeCabinet(f.variant ?? 0);
+    case 'foosball':
+      return foosballTable();
+    case 'pingpong':
+      return pingPongTable();
+    case 'beanbag':
+      return beanbag(f.variant ?? 0);
+    case 'vending':
+      return vendingMachine();
+    case 'aquarium':
+      return aquarium();
+    case 'armchair':
+      return armchair(f.variant ?? 0);
+    case 'sidetable':
+      return sideTable();
+    case 'coatrack':
+      return coatRack();
+    case 'trophy':
+      return trophyCase();
+    case 'rug':
+      return rug(f.w, f.h, RUG_COLORS[(f.variant ?? 0) % RUG_COLORS.length] ?? 0x5f3dc4);
     case 'cabinet':
       return cabinet();
     case 'reception':
