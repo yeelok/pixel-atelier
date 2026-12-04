@@ -217,6 +217,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     git,
     ports,
     containers,
+    secrets,
     appsDir: config.appsDir,
     publicHost: config.publicHost,
     healthTimeoutMs: config.deployHealthTimeoutMs,
@@ -284,6 +285,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     hasCode: async (p) => p.repoUrl !== null || (await git.hasMirror(p.id)),
     settings,
     projects,
+    apps: deployer,
     evidenceDir,
     extend: (app) => {
       secretRoutes(app, store, secrets);
@@ -303,7 +305,9 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     server,
     runtime,
     settings,
-    async start(opts: { listen?: boolean; watchdogIntervalMs?: number } = {}) {
+    async start(
+      opts: { listen?: boolean; watchdogIntervalMs?: number; relaunchApps?: boolean } = {},
+    ) {
       if (dockerLauncher) {
         await dockerLauncher.ensureNetworks();
         const removed = await dockerLauncher.cleanupOrphans();
@@ -321,6 +325,15 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
           port: config.port,
           runtime: runtime.mode,
         });
+      }
+      if (opts.relaunchApps !== false) {
+        deployer
+          .relaunchStopped((msg, data) => {
+            log('info', msg, data);
+          })
+          .catch((err: unknown) => {
+            log('error', 'relaunching apps failed', { err: String(err) });
+          });
       }
     },
     async stop() {

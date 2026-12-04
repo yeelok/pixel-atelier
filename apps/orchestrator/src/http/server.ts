@@ -34,6 +34,7 @@ import {
   type PipelineEngine,
 } from '../pipeline/engine.js';
 import type { JobQueue } from '../scheduler/queue.js';
+import type { DeployService } from '../services/deploy.js';
 import type { ProjectService } from '../services/projects.js';
 import type { SettingsService } from '../services/settings.js';
 import type { UsageState } from '../usage/usage.js';
@@ -53,6 +54,8 @@ export type ServerDeps = {
   hasCode?: (project: ProjectRow) => Promise<boolean>;
   settings?: SettingsService;
   projects?: ProjectService;
+  /** The deployed apps: live status and relaunch. */
+  apps?: Pick<DeployService, 'status' | 'relaunch'>;
   /** Where QA screenshots are kept, one folder per run. */
   evidenceDir?: string;
   /** Extra routes (secrets, deployments actions) registered by later services. */
@@ -109,6 +112,31 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     if (!deps.projects) return reply.status(501).send({ error: 'not available' });
     await deps.projects.delete(id);
     return reply.status(204).send();
+  });
+
+  // ---------- deployed apps ----------
+
+  app.get('/api/projects/:id/app', async (req, reply) => {
+    const { id } = IdParams.parse(req.params);
+    if (!deps.apps) return reply.status(501).send({ error: 'not available' });
+    return deps.apps.status(id);
+  });
+
+  app.post('/api/projects/:id/app/relaunch', async (req, reply) => {
+    const { id } = IdParams.parse(req.params);
+    if (!deps.apps) return reply.status(501).send({ error: 'not available' });
+    const deploying = (await store.listRuns({ activeOnly: true })).find(
+      (r) => r.projectId === id && r.stage === 'deploy',
+    );
+    if (deploying) {
+      return reply
+        .status(409)
+        .send({ error: `"${deploying.title}" is deploying this app right now` });
+    }
+    const before = await deps.apps.status(id);
+    if (before.relaunching) return reply.status(409).send({ error: 'Already relaunching' });
+    deps.apps.relaunch(id).catch(() => undefined);
+    return reply.status(202).send(await deps.apps.status(id));
   });
 
   // ---------- settings ----------

@@ -205,6 +205,48 @@ describe('REST API', () => {
     }
   });
 
+  it('reports a deployed app and relaunches it, but not during a deploy', async () => {
+    let up = false;
+    let relaunches = 0;
+    const { h, app } = await setup(() => ({
+      apps: {
+        status: () =>
+          Promise.resolve({ url: 'http://localhost:41287', up, relaunching: false, error: null }),
+        relaunch: () => {
+          relaunches++;
+          up = true;
+          return Promise.resolve({ ok: true as const, url: 'http://localhost:41287' });
+        },
+      },
+    }));
+    const project = await h.store.createProject({ name: 'Hello page' });
+
+    const status = await app.inject({ url: `/api/projects/${project.id}/app` });
+    expect(status.json()).toMatchObject({ up: false, url: 'http://localhost:41287' });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${project.id}/app/relaunch`,
+    });
+    expect(res.statusCode).toBe(202);
+    expect(relaunches).toBe(1);
+
+    const run = await h.store.createRun({
+      projectId: project.id,
+      title: 'Add a footer',
+      kind: 'feature',
+      input: 'x',
+    });
+    await h.store.updateRun(run.id, { stage: 'deploy' });
+    const busy = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${project.id}/app/relaunch`,
+    });
+    expect(busy.statusCode).toBe(409);
+    expect(busy.json<{ error: string }>().error).toMatch(/Add a footer/);
+    expect(relaunches).toBe(1);
+  });
+
   it('reports the roster and usage', async () => {
     const { app } = await setup();
     const agents = (await app.inject({ url: '/api/agents' })).json<{ id: string }[]>();

@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { PIPELINE, STAGE_LABEL, formatCost, isGate, stageTone, timeAgo } from '@/lib/stages';
 
+import { AppStatus } from './app-status';
 import { useFactory } from './factory-context';
 import { RunLink, useOpenRun } from './run-link';
 import { Settings } from './settings';
@@ -633,7 +634,7 @@ export function Team() {
 }
 
 export function Deployments() {
-  const { deployments } = useFactory();
+  const { deployments, projects } = useFactory();
   const live = deployments.filter((d) => d.status === 'running');
   return (
     <Card>
@@ -644,22 +645,29 @@ export function Deployments() {
         <Empty>Nothing deployed yet.</Empty>
       ) : (
         <ul className="divide-y divide-line">
-          {live.map((d) => (
-            <li key={d.id} className="flex items-center gap-2 px-4 py-2 text-sm">
-              <a
-                href={d.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-accent hover:underline"
-              >
-                {d.url}
-                <ExternalLink size={12} aria-hidden />
-              </a>
-              <RunLink id={d.runId} className="ml-auto text-xs text-fg-muted hover:underline">
-                run
-              </RunLink>
-            </li>
-          ))}
+          {live.map((d) => {
+            const name = projects.find((p) => p.id === d.projectId)?.name ?? 'App';
+            return (
+              <li key={d.id} className="space-y-1.5 px-4 py-2.5 text-sm">
+                <div className="flex items-center gap-2">
+                  <span className="truncate font-medium">{name}</span>
+                  <a
+                    href={d.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 truncate text-accent hover:underline"
+                  >
+                    {d.url}
+                    <ExternalLink size={12} aria-hidden />
+                  </a>
+                  <RunLink id={d.runId} className="ml-auto text-xs text-fg-muted hover:underline">
+                    run
+                  </RunLink>
+                </div>
+                <AppStatus projectId={d.projectId} name={name} />
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

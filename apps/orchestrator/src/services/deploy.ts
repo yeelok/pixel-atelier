@@ -1,20 +1,25 @@
-import { chmod } from 'node:fs/promises';
+import { chmod, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { AppManifest } from '@pixel-atelier/roles';
+import type { AppStatusDto } from '@pixel-atelier/events';
+import { AppManifest, MANIFEST_PATH } from '@pixel-atelier/roles';
 
-import type { ProjectRow, RunRow, Store } from '../db/store.js';
+import type { DeploymentRow, ProjectRow, RunRow, Store } from '../db/store.js';
+import { InvalidTransitionError, NotFoundError } from '../pipeline/engine.js';
 import type { EventBus } from '../events/bus.js';
 import { waitHealthy, type ContainerManager } from '../sandbox/containers.js';
 import type { GitService } from '../workspace/git.js';
 import { checkUrl } from './preview.js';
 import type { PortAllocator } from './ports.js';
+import type { SecretsService } from './secrets.js';
 
 export const appName = (slug: string) => `pa-app-${slug}`;
 
 export type DeployResult =
   | { ok: true; url: string; port: number; internalUrl: string; checkUrl: string; commit: string }
   | { ok: false; reason: string };
+
+export type RelaunchResult = { ok: true; url: string } | { ok: false; reason: string };
 
 /**
  * Deploys an approved app (FR-007): a clean checkout of the merged commit, run as a
@@ -25,14 +30,18 @@ export class DeployService {
     private readonly deps: {
       store: Store;
       bus: EventBus;
-      git: GitService;
+      git: Pick<GitService, 'export'>;
       ports: PortAllocator;
       containers: ContainerManager;
+      secrets: Pick<SecretsService, 'env'>;
       appsDir: string;
       publicHost: string;
       healthTimeoutMs: number;
     },
   ) {}
+
+  private readonly relaunching = new Set<string>();
+  private readonly lastError = new Map<string, string>();
 
   async deploy(o: {
     run: RunRow;
@@ -49,23 +58,9 @@ export class DeployService {
     await chmod(dir, 0o777);
     const port = await ports.acquire(`app:${o.project.id}`);
     const name = appName(o.project.slug);
-    const command = [o.manifest.install, o.manifest.build, o.manifest.start]
-      .filter(Boolean)
-      .join(' && ');
-    await containers.start({
-      name,
-      dir,
-      command,
-      env: { NODE_ENV: 'production', ...o.env },
-      hostPort: port,
-      containerPort: o.manifest.port,
-      restart: true,
-      labels: { 'pixel-atelier.kind': 'app', 'pixel-atelier.project': o.project.id },
-    });
-    const health = await waitHealthy(
-      containers,
-      { name, containerPort: o.manifest.port, hostPort: port, path: o.manifest.healthPath },
-      { timeoutMs: this.deps.healthTimeoutMs, signal: o.signal },
+    const health = await this.launch(
+      { name, projectId: o.project.id, dir, port, manifest: o.manifest, env: o.env },
+      o.signal,
     );
     const url = `http://${this.deps.publicHost}:${String(port)}`;
     if (!health.ok) {
@@ -102,5 +97,136 @@ export class DeployService {
       checkUrl: checkUrl(containers.kind, url, port),
       commit,
     };
+  }
+
+  /** Whether the project's deployed app answers its health path right now. */
+  async status(projectId: string): Promise<AppStatusDto> {
+    const { project, deployment } = await this.current(projectId);
+    const manifest = await this.readManifest(project).catch(() => null);
+    const name = appName(project.slug);
+    const up =
+      (await this.deps.containers.isRunning(name)) &&
+      (await this.deps.containers.probe(
+        name,
+        manifest?.port ?? deployment.port,
+        deployment.port,
+        manifest?.healthPath ?? '/',
+      ));
+    return {
+      url: deployment.url,
+      up,
+      relaunching: this.relaunching.has(projectId),
+      error: this.lastError.get(projectId) ?? null,
+    };
+  }
+
+  /**
+   * Start the deployed app again from the commit already on disk, on the same port. For when it
+   * stopped: a crash, a reboot, or (with local processes) a restart of the orchestrator.
+   */
+  async relaunch(projectId: string, signal?: AbortSignal): Promise<RelaunchResult> {
+    if (this.relaunching.has(projectId)) {
+      throw new InvalidTransitionError('This app is already being relaunched');
+    }
+    this.relaunching.add(projectId);
+    this.lastError.delete(projectId);
+    try {
+      const { project, deployment } = await this.current(projectId);
+      const manifest = await this.readManifest(project);
+      const port = await this.deps.ports.acquire(`app:${project.id}`);
+      const name = appName(project.slug);
+      const health = await this.launch(
+        {
+          name,
+          projectId: project.id,
+          dir: join(this.deps.appsDir, project.slug),
+          port,
+          manifest,
+          env: await this.deps.secrets.env(project.id),
+        },
+        signal,
+      );
+      if (!health.ok) {
+        const logs = await this.deps.containers.logs(name, 120);
+        const reason = `The app did not come back (${health.reason}).\n\nApp logs:\n${logs}`;
+        this.lastError.set(projectId, reason.slice(0, 6000));
+        return { ok: false, reason };
+      }
+      return { ok: true, url: deployment.url };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      this.lastError.set(projectId, reason);
+      return { ok: false, reason };
+    } finally {
+      this.relaunching.delete(projectId);
+    }
+  }
+
+  /** Relaunch every deployed app that is not running, e.g. after the orchestrator restarted. */
+  async relaunchStopped(log: (msg: string, data: Record<string, unknown>) => void): Promise<void> {
+    const live = (await this.deps.store.listDeployments()).filter((d) => d.status === 'running');
+    for (const d of live) {
+      const project = await this.deps.store.getProject(d.projectId);
+      if (!project || (await this.deps.containers.isRunning(appName(project.slug)))) continue;
+      const result = await this.relaunch(project.id);
+      log(result.ok ? 'relaunched app' : 'could not relaunch app', {
+        project: project.slug,
+        ...(result.ok ? { url: result.url } : { reason: result.reason.slice(0, 500) }),
+      });
+    }
+  }
+
+  private async current(
+    projectId: string,
+  ): Promise<{ project: ProjectRow; deployment: DeploymentRow }> {
+    const project = await this.deps.store.getProject(projectId);
+    if (!project) throw new NotFoundError('project not found');
+    const deployment = (await this.deps.store.listDeployments()).find(
+      (d) => d.projectId === projectId && d.status === 'running',
+    );
+    if (!deployment) throw new NotFoundError('This project has no deployed app');
+    return { project, deployment };
+  }
+
+  private async readManifest(project: ProjectRow): Promise<AppManifest> {
+    const raw = await readFile(join(this.deps.appsDir, project.slug, MANIFEST_PATH), 'utf8');
+    return AppManifest.parse(JSON.parse(raw));
+  }
+
+  private async launch(
+    o: {
+      name: string;
+      projectId: string;
+      dir: string;
+      port: number;
+      manifest: AppManifest;
+      env: Record<string, string>;
+    },
+    signal?: AbortSignal,
+  ): Promise<{ ok: boolean; reason: string }> {
+    const { containers } = this.deps;
+    const command = [o.manifest.install, o.manifest.build, o.manifest.start]
+      .filter(Boolean)
+      .join(' && ');
+    await containers.start({
+      name: o.name,
+      dir: o.dir,
+      command,
+      env: { NODE_ENV: 'production', ...o.env },
+      hostPort: o.port,
+      containerPort: o.manifest.port,
+      restart: true,
+      labels: { 'pixel-atelier.kind': 'app', 'pixel-atelier.project': o.projectId },
+    });
+    return waitHealthy(
+      containers,
+      {
+        name: o.name,
+        containerPort: o.manifest.port,
+        hostPort: o.port,
+        path: o.manifest.healthPath,
+      },
+      { timeoutMs: this.deps.healthTimeoutMs, ...(signal && { signal }) },
+    );
   }
 }

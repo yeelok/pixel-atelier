@@ -222,6 +222,23 @@ test('a routine run passes its gates on its own and reports with evidence', asyn
   await expect(report).toContainText('2 of 2 shown working on the live app');
   await expectScreenshot(report.getByRole('img', { name: 'AC-1: Result' }));
   await expect(page.getByText('Approved automatically').first()).toBeAttached();
+
+  // The deployed app shows as running, and comes back on the same address after a relaunch.
+  const run = (await (await request.get(`/api/runs/${id}`)).json()) as { projectId: string };
+  await page.goto('/dashboard');
+  await expect(page.getByRole('status', { name: 'E2E greeter: Running' })).toBeVisible();
+  const relaunch = await request.post(`/api/projects/${run.projectId}/app/relaunch`);
+  expect(relaunch.status()).toBe(202);
+  await expect
+    .poll(
+      async () => {
+        const r = await request.get(`/api/projects/${run.projectId}/app`);
+        const s = (await r.json()) as { up: boolean; relaunching: boolean; url: string };
+        return !s.relaunching && s.up;
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(true);
 });
 
 test('the dashboard fits a phone screen', async ({ page }) => {

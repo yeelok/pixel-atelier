@@ -277,5 +277,15 @@ export const DeploymentDto = z.object({
 });
 export type DeploymentDto = z.infer<typeof DeploymentDto>;
 
+/** Whether a project's deployed app answers right now, and any relaunch in progress. */
+export const AppStatusDto = z.object({
+  url: z.string(),
+  up: z.boolean(),
+  relaunching: z.boolean(),
+  /** Why the last relaunch failed, with the app's logs. */
+  error: z.string().nullable(),
+});
+export type AppStatusDto = z.infer<typeof AppStatusDto>;
+
 export const ApiError = z.object({ error: z.string(), details: z.unknown().optional() });
 export type ApiError = z.infer<typeof ApiError>;

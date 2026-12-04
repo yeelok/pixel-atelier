@@ -1,5 +1,6 @@
 import {
   AgentDto,
+  AppStatusDto,
   ArtifactDto,
   DeploymentDto,
   FactoryEvent,
@@ -81,6 +82,9 @@ export const api = {
   agents: () => request(z.array(AgentDto), '/agents'),
   usage: () => request(UsageDto, '/usage'),
   deployments: () => request(z.array(DeploymentDto), '/deployments'),
+  appStatus: (projectId: string) => request(AppStatusDto, `/projects/${projectId}/app`),
+  relaunchApp: (projectId: string) =>
+    request(AppStatusDto, `/projects/${projectId}/app/relaunch`, { method: 'POST' }),
   notifications: () => request(z.array(NotificationDto), '/notifications'),
   markRead: (ids: string[] | 'all') => request(Ok, '/notifications/read', post({ ids })),
 };
