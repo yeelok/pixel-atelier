@@ -10,6 +10,8 @@ export class StreamParser {
   private finalResult: AgentResult | null = null;
   private rateLimitReset: Date | null = null;
   private rejectedByRateLimit = false;
+  /** The CLI marked a message `"error": "authentication_failed"` (not logged in, expired). */
+  private authFailed = false;
   private lastText = '';
 
   constructor(private readonly onActivity: (a: AgentActivity) => void) {}
@@ -53,6 +55,7 @@ export class StreamParser {
     if (this.rejectedByRateLimit) {
       return this.failed('usage_limit', 'Usage limit reached', this.rateLimitReset);
     }
+    if (this.authFailed) return this.failed('auth', this.lastText || 'Authentication failed');
     const detail = exit.stderr.trim().split('\n').slice(-5).join('\n');
     const classified = classifyError(detail, null);
     return this.failed(
@@ -93,6 +96,8 @@ export class StreamParser {
       this.handleRateLimit(msg.rate_limit_info);
       return;
     }
+
+    if (msg.error === 'authentication_failed') this.authFailed = true;
 
     if (type === 'assistant' && isRecord(msg.message)) {
       for (const block of contentBlocks(msg.message)) {
@@ -153,7 +158,9 @@ export class StreamParser {
       error = { kind: 'max_turns', message: 'Agent reached its turn limit', resetsAt: null };
     } else {
       const status = typeof msg.api_error_status === 'number' ? msg.api_error_status : null;
-      error = classifyError(text, status);
+      error = this.authFailed
+        ? { kind: 'auth', message: text || 'Authentication failed', resetsAt: null }
+        : classifyError(text, status);
       if (this.rejectedByRateLimit && error.kind === 'api') {
         error = { kind: 'usage_limit', message: text || 'Usage limit reached', resetsAt: null };
       }
@@ -176,7 +183,11 @@ export function classifyError(
     m.includes('invalid api key') ||
     m.includes('oauth') ||
     m.includes('please run /login') ||
-    m.includes('not logged in')
+    m.includes('not logged in') ||
+    m.includes('authentication_failed') ||
+    /"?loggedin"?\s*:\s*false/.test(m) ||
+    /(login|session|token) (has )?expired/.test(m) ||
+    m.includes('log in again')
   ) {
     return { kind: 'auth', message: message || 'Authentication failed', resetsAt: null };
   }

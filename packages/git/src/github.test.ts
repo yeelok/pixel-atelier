@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { GitHubProvider, parseRepoUrl } from './index.js';
+import { GitHubProvider, MergeConflictError, parseRepoUrl } from './index.js';
 
 type Call = { method: string; path: string; body: unknown; auth: string | null };
+
+/** A non-2xx answer from a fake route. */
+class Reply {
+  constructor(
+    readonly status: number,
+    readonly body: unknown,
+  ) {}
+}
 
 /** A fake GitHub API: records calls and answers from a route table. */
 function fakeGitHub(routes: Record<string, (body: unknown) => unknown>) {
@@ -23,9 +31,11 @@ function fakeGitHub(routes: Record<string, (body: unknown) => unknown>) {
     const key = `${method} ${url.pathname}`;
     const handler = routes[key];
     if (!handler) return Promise.resolve(new Response('{"message":"Not Found"}', { status: 404 }));
+    const out = handler(body);
+    const reply = out instanceof Reply ? out : new Reply(method === 'POST' ? 201 : 200, out);
     return Promise.resolve(
-      new Response(JSON.stringify(handler(body)), {
-        status: method === 'POST' ? 201 : 200,
+      new Response(JSON.stringify(reply.body), {
+        status: reply.status,
         headers: { 'content-type': 'application/json' },
       }),
     );
@@ -113,15 +123,115 @@ describe('GitHubProvider', () => {
     expect(gh.calls.at(-1)).toMatchObject({ method: 'PATCH', body: { title: 'Add search v2' } });
   });
 
+  const REPO = 'git@github.com:me/shop.git';
+  const MERGE = 'PUT /repos/me/shop/pulls/7/merge';
+  const merges = (calls: Call[]) => calls.filter((c) => `${c.method} ${c.path}` === MERGE);
+  const BASE_MODIFIED = new Reply(405, {
+    message: 'Base branch was modified. Review and try the merge again.',
+  });
+  const openPr = () => ({ number: 7, merged: false, mergeable: true, state: 'open' });
+
   it('squash-merges', async () => {
-    const gh = fakeGitHub({ 'PUT /repos/me/shop/pulls/7/merge': () => ({ merged: true }) });
-    const p = new GitHubProvider({ token: 't', owner: 'me', fetch: gh.fetch });
-    await p.mergePullRequest({
-      repoUrl: 'git@github.com:me/shop.git',
-      number: 7,
-      title: 'Add search',
+    const gh = fakeGitHub({
+      'GET /repos/me/shop/pulls/7': openPr,
+      [MERGE]: () => ({ merged: true }),
     });
-    expect(gh.calls[0]?.body).toMatchObject({ merge_method: 'squash', commit_title: 'Add search' });
+    const p = new GitHubProvider({ token: 't', owner: 'me', fetch: gh.fetch });
+    await p.mergePullRequest({ repoUrl: REPO, number: 7, title: 'Add search' });
+    expect(merges(gh.calls)).toHaveLength(1);
+    expect(merges(gh.calls)[0]?.body).toMatchObject({
+      merge_method: 'squash',
+      commit_title: 'Add search',
+    });
+  });
+
+  it('retries the merge when the base branch was modified meanwhile', async () => {
+    let refused = 2;
+    const gh = fakeGitHub({
+      'GET /repos/me/shop/pulls/7': openPr,
+      [MERGE]: () => (refused-- > 0 ? BASE_MODIFIED : { merged: true }),
+    });
+    const p = new GitHubProvider({
+      token: 't',
+      owner: 'me',
+      fetch: gh.fetch,
+      mergeRetryDelaysMs: [0, 0, 0],
+    });
+    await p.mergePullRequest({ repoUrl: REPO, number: 7, title: 'Add search' });
+    expect(merges(gh.calls)).toHaveLength(3);
+    // The pull request is fetched again before every attempt.
+    expect(gh.calls.map((c) => c.method)).toEqual(['GET', 'PUT', 'GET', 'PUT', 'GET', 'PUT']);
+  });
+
+  it('gives up after a few attempts if the base branch keeps moving', async () => {
+    const gh = fakeGitHub({ 'GET /repos/me/shop/pulls/7': openPr, [MERGE]: () => BASE_MODIFIED });
+    const p = new GitHubProvider({
+      token: 't',
+      owner: 'me',
+      fetch: gh.fetch,
+      mergeRetryDelaysMs: [0, 0, 0],
+    });
+    await expect(
+      p.mergePullRequest({ repoUrl: REPO, number: 7, title: 'Add search' }),
+    ).rejects.toThrow(/Base branch was modified/);
+    expect(merges(gh.calls)).toHaveLength(4);
+  });
+
+  it('stops retrying once a retry finds the pull request already merged', async () => {
+    let merged = false;
+    const gh = fakeGitHub({
+      'GET /repos/me/shop/pulls/7': () => ({
+        ...openPr(),
+        merged,
+        state: merged ? 'closed' : 'open',
+      }),
+      [MERGE]: () => {
+        // GitHub merged it, but the answer was lost; the next attempt sees it merged.
+        merged = true;
+        return BASE_MODIFIED;
+      },
+    });
+    const p = new GitHubProvider({
+      token: 't',
+      owner: 'me',
+      fetch: gh.fetch,
+      mergeRetryDelaysMs: [0, 0, 0],
+    });
+    await p.mergePullRequest({ repoUrl: REPO, number: 7, title: 'Add search' });
+    expect(merges(gh.calls)).toHaveLength(1);
+  });
+
+  it('reports merge conflicts without retrying', async () => {
+    for (const message of ['Pull Request is not mergeable', 'Pull Request has merge conflicts']) {
+      const gh = fakeGitHub({
+        'GET /repos/me/shop/pulls/7': () => ({ ...openPr(), mergeable: false }),
+        [MERGE]: () => new Reply(405, { message }),
+      });
+      const p = new GitHubProvider({
+        token: 't',
+        owner: 'me',
+        fetch: gh.fetch,
+        mergeRetryDelaysMs: [0, 0, 0],
+      });
+      const err: unknown = await p
+        .mergePullRequest({ repoUrl: REPO, number: 7, title: 'Add search' })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(MergeConflictError);
+      expect((err as Error).message).toContain(message);
+      expect(merges(gh.calls)).toHaveLength(1);
+    }
+  });
+
+  it('tells whether a pull request is open, merged or closed', async () => {
+    let pr = { number: 7, state: 'open', merged: false };
+    const gh = fakeGitHub({ 'GET /repos/me/shop/pulls/7': () => pr });
+    const p = new GitHubProvider({ token: 't', owner: 'me', fetch: gh.fetch });
+    const ask = () => p.pullRequestState({ repoUrl: REPO, number: 7 });
+    expect(await ask()).toBe('open');
+    pr = { number: 7, state: 'closed', merged: true };
+    expect(await ask()).toBe('merged');
+    pr = { number: 7, state: 'closed', merged: false };
+    expect(await ask()).toBe('closed');
   });
 
   it('only handles github.com remotes', () => {

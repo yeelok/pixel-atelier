@@ -18,8 +18,8 @@ import {
   type AgentRequest,
 } from './index.js';
 
-// auth-error.jsonl is real CLI output (v2.1.299, sanitized). The other fixtures are hand-written
-// from the documented stream-json shapes.
+// auth-error.jsonl (v2.1.299) and not-logged-in.jsonl (v2.1.335) are real CLI output, sanitized.
+// The other fixtures are hand-written from the documented stream-json shapes.
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8').split('\n');
 
@@ -65,6 +65,31 @@ describe('StreamParser', () => {
   it('classifies the real auth failure output', () => {
     const { result } = parse(fixture('auth-error.jsonl'));
     expect(result.ok).toBe(false);
+    expect(result.error?.kind).toBe('auth');
+  });
+
+  it('classifies the real not-logged-in output', () => {
+    const { result } = parse(fixture('not-logged-in.jsonl'));
+    expect(result.ok).toBe(false);
+    expect(result.error?.kind).toBe('auth');
+  });
+
+  it("trusts the CLI's own authentication_failed marker over the wording", () => {
+    const { result } = parse([
+      '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Session ended"}]},"error":"authentication_failed"}',
+      '{"type":"result","subtype":"success","is_error":true,"result":"Session ended"}',
+    ]);
+    expect(result.error?.kind).toBe('auth');
+  });
+
+  it('classifies a CLI that exits without a result because it is logged out', () => {
+    const parser = new StreamParser(() => undefined);
+    const result = parser.finish({
+      exitCode: 1,
+      timedOut: false,
+      aborted: false,
+      stderr: '{\n  "loggedIn": false,\n  "authMethod": "none"\n}\n',
+    });
     expect(result.error?.kind).toBe('auth');
   });
 
@@ -124,6 +149,9 @@ describe('classifyError / parseResetTime', () => {
   it('classifies HTTP statuses', () => {
     expect(classifyError('boom', 429).kind).toBe('usage_limit');
     expect(classifyError('boom', 401).kind).toBe('auth');
+    expect(classifyError('OAuth session expired', null).kind).toBe('auth');
+    expect(classifyError('{"loggedIn":false}', null).kind).toBe('auth');
+    expect(classifyError('Your login has expired. Please log in again.', null).kind).toBe('auth');
     expect(classifyError('Overloaded', 529).kind).toBe('api');
   });
 });

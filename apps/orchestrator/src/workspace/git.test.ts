@@ -52,6 +52,16 @@ describe('GitService with a remote', () => {
     run(['update-ref', 'refs/heads/main', c], remote);
     return c;
   };
+  /** Someone else pushes a commit to main on the remote. */
+  const pushToMain = async (file: string, text: string) => {
+    const other = join(dir, `other-${file}`);
+    run(['clone', '-q', '--branch', 'main', pathToFileURL(remote).href, other]);
+    await writeFile(join(other, file), text);
+    run(['add', '-A'], other);
+    run(['commit', '-qm', `chore: ${file}`], other);
+    run(['push', '-q', 'origin', 'main'], other);
+    return run(['rev-parse', 'HEAD'], other);
+  };
   const files = (ref: string, repo: string) =>
     run(['ls-tree', '--name-only', ref], repo).split('\n').sort();
 
@@ -140,5 +150,29 @@ describe('GitService with a remote', () => {
     const before = await git.tip(ID, BRANCH);
     expect(await git.carryOver(ID, BRANCH, 'main', 'f'.repeat(40))).toBe('moved');
     expect(await git.tip(ID, BRANCH)).toBe(before);
+  });
+
+  it('brings a run branch up to date with a default branch that moved on', async () => {
+    const own = await work('app.js', 'v1');
+    const theirs = await pushToMain('other.js', 'x');
+    await git.fetchRemote(ID, ['main']);
+    expect(await git.updateBranch(ID, BRANCH, 'main')).toBe('ok');
+    const mirror = git.mirrorPath(ID);
+    const tip = await git.tip(ID, BRANCH);
+    // Both histories are kept, so the pull request still shows only the run's own work.
+    expect(run(['rev-parse', `${tip}^1`, `${tip}^2`], mirror).split('\n')).toEqual([own, theirs]);
+    expect(files(tip, mirror)).toEqual(expect.arrayContaining(['app.js', 'other.js']));
+    expect(run(['diff', '--name-only', theirs, tip], mirror)).toBe('app.js');
+    // Already up to date: nothing changes.
+    expect(await git.updateBranch(ID, BRANCH, 'main')).toBe('ok');
+    expect(await git.tip(ID, BRANCH)).toBe(tip);
+  });
+
+  it('leaves a run branch alone when it really conflicts with the default branch', async () => {
+    const own = await work('README.md', 'ours\n');
+    await pushToMain('README.md', 'theirs\n');
+    await git.fetchRemote(ID, ['main']);
+    expect(await git.updateBranch(ID, BRANCH, 'main')).toBe('conflict');
+    expect(await git.tip(ID, BRANCH)).toBe(own);
   });
 });

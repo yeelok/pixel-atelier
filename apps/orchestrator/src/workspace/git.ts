@@ -187,6 +187,54 @@ export class GitService {
   }
 
   /**
+   * Merge `target` into a run branch inside the mirror (no worktree), so a pull request that
+   * GitHub found conflicting can be merged once `target` has moved on. A merge commit keeps the
+   * branch's own history, so the pull request still shows only the run's work. Returns
+   * 'conflict', leaving the branch alone, when both sides changed the same lines.
+   */
+  async updateBranch(
+    projectId: string,
+    branch: string,
+    target: string,
+  ): Promise<'ok' | 'conflict'> {
+    const mirror = this.mirrorPath(projectId);
+    const main = await this.tip(projectId, target);
+    const head = await this.tip(projectId, branch);
+    try {
+      await this.git(['-C', mirror, 'merge-base', '--is-ancestor', main, head]);
+      return 'ok';
+    } catch {
+      // Behind `target`: merge it in below.
+    }
+    let tree: string;
+    try {
+      // Needs git 2.38+. Exit code 1 means conflicts; the first line is still the tree.
+      tree =
+        (
+          await this.git(['-C', mirror, 'merge-tree', '--write-tree', '--no-messages', head, main])
+        ).split('\n')[0] ?? '';
+    } catch (err) {
+      if ((err as { cause?: { code?: unknown } }).cause?.code === 1) return 'conflict';
+      throw err;
+    }
+    const commit = await this.git([
+      '-C',
+      mirror,
+      'commit-tree',
+      tree,
+      '-p',
+      head,
+      '-p',
+      main,
+      '-m',
+      `Merge ${target} into ${branch}`,
+    ]);
+    // Only if nothing else moved the branch meanwhile.
+    await this.git(['-C', mirror, 'update-ref', `refs/heads/${branch}`, commit, head]);
+    return 'ok';
+  }
+
+  /**
    * Create a run workspace: clone the trusted mirror and create the run branch from `base`.
    * Returns the base commit.
    */

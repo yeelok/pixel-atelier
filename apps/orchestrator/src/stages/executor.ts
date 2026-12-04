@@ -30,7 +30,7 @@ import {
   type RunContext,
 } from '@pixel-atelier/roles';
 import { GateCheck } from '@pixel-atelier/events';
-import type { AgentResult, Launcher } from '@pixel-atelier/runtime';
+import { AuthPolicyError, type AgentResult, type Launcher } from '@pixel-atelier/runtime';
 import { z } from 'zod';
 
 import type { AgentRoster } from '../agents/roster.js';
@@ -52,6 +52,7 @@ import type { GitService } from '../workspace/git.js';
 import { readWorkspaceFile } from '../workspace/safe-fs.js';
 import type { AgentInvoker } from './agents.js';
 import { findComments, type FoundComment } from './comments.js';
+import { mergeWithConflictRecovery } from './merge.js';
 import { EvidenceUnavailableError, QaPlan, type EvidenceRunner } from './evidence.js';
 import { runShell, verify, type VerifyResult } from './verify.js';
 
@@ -103,6 +104,11 @@ class Outcome extends Error {
 }
 
 const retry = (reason: string) => new Outcome({ type: 'retry', reason });
+
+/** Pause reason when the `claude` CLI isn't logged in or its session expired. */
+export const CLAUDE_LOGIN_PAUSE =
+  'Claude is not logged in on the factory: run `claude` and log in (or, with a token file, put a ' +
+  'new `claude setup-token` token in it and restart the factory), then Resume';
 
 /** Which settings entry picks each role's model. */
 const MODEL_STAGE: Partial<Record<AgentRole, ModelStage>> = {
@@ -577,17 +583,29 @@ export class FactoryExecutor implements StageExecutor {
   ): Promise<AgentResult> {
     const stage = MODEL_STAGE[role];
     const model = stage ? await this.deps.settings.model(stage) : undefined;
-    const result = await this.deps.agents.invoke({
-      run: ctx.run,
-      role,
-      task,
-      prompt,
-      workspaceDir,
-      signal: ctx.signal,
-      env: await this.deps.secrets.env(ctx.project.id),
-      ...(model && { model }),
-      ...extra,
-    });
+    let result: AgentResult;
+    try {
+      result = await this.deps.agents.invoke({
+        run: ctx.run,
+        role,
+        task,
+        prompt,
+        workspaceDir,
+        signal: ctx.signal,
+        env: await this.deps.secrets.env(ctx.project.id),
+        ...(model && { model }),
+        ...extra,
+      });
+    } catch (err) {
+      // Missing credentials or a forbidden variable: trying again can't help.
+      if (err instanceof AuthPolicyError) {
+        throw new Outcome({
+          type: 'pause',
+          reason: `Claude can't run on the factory: ${err.message}. Fix that, then Resume`,
+        });
+      }
+      throw err;
+    }
     if (result.ok) return result;
     const error = result.error;
     if (!error) throw retry('Agent failed without an error');
@@ -595,10 +613,9 @@ export class FactoryExecutor implements StageExecutor {
       case 'usage_limit':
         throw new Outcome({ type: 'usage_limit', resetsAt: error.resetsAt });
       case 'auth':
-        throw new Outcome({
-          type: 'pause',
-          reason: `Claude authentication failed: ${error.message}. Check the OAuth token on the VM.`,
-        });
+        // The owner gets the fix; the CLI's own words go to the log.
+        this.deps.log('warn', 'claude auth failed', { runId: ctx.run.id, error: error.message });
+        throw new Outcome({ type: 'pause', reason: CLAUDE_LOGIN_PAUSE });
       case 'aborted':
         throw retry('aborted');
       default:
@@ -729,6 +746,15 @@ export class FactoryExecutor implements StageExecutor {
         if (mergedAt) {
           const carried = await git.carryOver(project.id, branch, target, mergedAt);
           if (carried === 'same') return target;
+        } else if (
+          run.prNumber !== null &&
+          (await provider.pullRequestState({ repoUrl: project.repoUrl, number: run.prNumber })) ===
+            'merged'
+        ) {
+          // Resumed after the owner merged a conflicting pull request by hand.
+          await git.fetchRemote(project.id, [target]);
+          await store.setKv(mergedKey, await git.tip(project.id, target));
+          return target;
         }
         await git.push(project.id, [branch], { force: true });
         const spec = (await store.latestArtifact(run.id, 'spec'))?.content ?? '';
@@ -740,14 +766,16 @@ export class FactoryExecutor implements StageExecutor {
           body: `Built by PixelAtelier (run ${run.id}).\n\n${spec.slice(0, 50_000)}`,
         });
         await store.updateRun(run.id, { prNumber: pr.number, prUrl: pr.url });
-        await provider.mergePullRequest({
-          repoUrl: project.repoUrl,
-          number: pr.number,
-          title: run.title,
-        });
+        run.prNumber = pr.number;
+        const merged = await mergeWithConflictRecovery(
+          { git, provider },
+          { projectId: project.id, repoUrl: project.repoUrl, branch, target, pr, title: run.title },
+        );
+        if (!merged.ok) throw new Outcome({ type: 'pause', reason: merged.reason });
         await git.fetchRemote(project.id, [target]);
         await store.setKv(mergedKey, await git.tip(project.id, target));
       } catch (err) {
+        if (err instanceof Outcome) throw err;
         throw new Outcome({
           type: 'pause',
           reason: `Could not merge the pull request: ${errMsg(err)}`,
