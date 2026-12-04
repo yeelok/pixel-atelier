@@ -67,8 +67,8 @@ Options 2 and 4.
   answers its health check. A failed live check had sent a correct run back to build when an old
   copy of the app still held the port.
 - The release gate shows the evidence first. The reviewer's summary comes next, and the diff is
-  behind "Show code changes". A finished run shows a report with QA's evidence and a link to the deployed app (runs shipped
-  before S4-Q63 show their live-app evidence).
+  behind "Show code changes". A finished run shows a report with QA's evidence from the preview and a link to the deployed
+  app.
 
 ## Consequences
 

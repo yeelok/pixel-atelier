@@ -57,7 +57,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - `@pixel-atelier/events`: REST contracts and new event types; event ids are now monotonic ULIDs (2026-12-03).
 
 ### Changed
-- Deploy: QA no longer checks the app again once it is live; Deploy ends when the app is up and answers its health check, and the run report links the deployed app (S4-Q63, 2026-12-05).
+- Deploy: QA no longer checks the app again once it is live; Deploy ends when the app is up and answers its health check, and the run report links the deployed app and shows QA's evidence from the preview (S4-Q63, 2026-12-05).
 - Office: the camera is fixed and always shows the whole floor. The Room, Follow and Fit controls and the F key are gone, and dragging, swiping, scrolling and pinching no longer pan or zoom it. The Team panel selects a person instead of following them (S4-Q60, 2026-12-04).
 
 ### Fixed

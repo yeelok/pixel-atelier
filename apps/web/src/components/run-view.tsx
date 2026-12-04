@@ -294,17 +294,16 @@ function NeedsYou({
 }
 
 /**
- * The final report of a shipped run: the deployed app and QA's evidence. Runs shipped before
- * S4-Q63 also have evidence from the live app; newer ones were verified once, on the preview.
+ * The final report of a shipped run: the deployed app and QA's evidence for the build that
+ * shipped, from the preview. Runs before S4-Q63 also checked the live app; that report is not
+ * shown, since one run's check of a stale app read as a failed release.
  */
 function Report({ run }: { run: RunDetailDto }) {
   const { deployments } = useFactory();
   const app = deployments.find((d) => d.runId === run.id && d.status !== 'failed');
-  const live = [...run.artifacts]
+  const shown = [...run.artifacts]
     .reverse()
-    .find((a) => a.kind === 'evidence' && a.stage === 'deploy');
-  const preview = latest(run.artifacts, 'evidence');
-  const shown = live ?? preview;
+    .find((a) => a.kind === 'evidence' && a.stage !== 'deploy');
   const content = useArtifacts(run.id, shown ? [shown.id] : []);
   const report = parseEvidence(content[shown?.id ?? '']);
   const failed = report?.checks.some((c) => c.status === 'failed') ?? false;
