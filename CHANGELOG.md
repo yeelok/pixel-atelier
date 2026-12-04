@@ -60,6 +60,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Office: the camera is fixed and always shows the whole floor. The Room, Follow and Fit controls and the F key are gone, and dragging, swiping, scrolling and pinching no longer pan or zoom it. The Team panel selects a person instead of following them (S4-Q60, 2026-12-04).
 
 ### Fixed
+- Deploy: a copy of the app left running by an earlier factory process is stopped before the new copy starts, so the health check and QA no longer test the old app; another program on the port fails the start with its pid. QA shows "Checking the live app" while it checks the deployed app (S4-Q62, 2026-12-05).
 - Office: a TV plays its game only while someone sits or stands at it, and is off otherwise (S4-Q61, 2026-12-04).
 - Phones: the office's room and follow menus are narrower ("Room…", "Follow…", an icon for Fit) so they no longer cover the Shipped sign, and the gate option reads "When it matters" so it is not cut off (2026-12-04).
 - A run page answered "internal error": the local database (PGlite) had seven unreadable documents after restarts overlapped with an orchestrator stuck shutting down (an open live-update stream kept the server from closing). The orchestrator now closes live streams on shutdown, exits after 15 s if shutdown hangs, holds a lock on its PGlite folder (a second process waits, then refuses), and logs every request that fails with a 500. The Apps panel is merged into Projects, and an app's status now means its address answers (S4-Q59, 2026-12-04).

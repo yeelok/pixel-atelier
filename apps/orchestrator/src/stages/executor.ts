@@ -368,14 +368,21 @@ export class FactoryExecutor implements StageExecutor {
     const plan = QaPlan.safeParse(await this.deps.store.getKv(`qa-plan:${run.id}`));
     if (!plan.success) return { type: 'done' };
     const criteria = await this.criteria(run);
-    const live = await this.runEvidence(
-      run,
-      'live',
-      deployed.checkUrl,
-      deployed.url,
-      plan.data,
-      criteria,
-    );
+    // QA is at work on the live app, so the office doesn't look idle while the checks run.
+    const qa = await this.deps.roster.assign('qa', run.id, 'Checking the live app');
+    let live;
+    try {
+      live = await this.runEvidence(
+        run,
+        'live',
+        deployed.checkUrl,
+        deployed.url,
+        plan.data,
+        criteria,
+      );
+    } finally {
+      await this.deps.roster.release(qa);
+    }
     await this.artifact(
       run,
       'evidence',

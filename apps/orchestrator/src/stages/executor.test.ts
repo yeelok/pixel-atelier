@@ -248,6 +248,16 @@ describe('factory end to end (fake agents)', () => {
     const artifacts = await factory.store.listArtifacts(run.id);
     const evidence = artifacts.filter((a) => a.kind === 'evidence');
     expect(evidence.map((a) => a.title)).toEqual(['QA evidence', 'QA evidence (live app)']);
+    // QA is seen at work while the live app is checked, after DevOps has shipped it.
+    const tasks = events
+      .filter((e) => e.runId === run.id && e.type === 'agent.status_changed')
+      .map((e) =>
+        e.type === 'agent.status_changed' ? `${e.agentId ?? ''}: ${e.data.task ?? ''}` : '',
+      );
+    expect(tasks).toContain('devops: Shipping the release');
+    expect(tasks.indexOf('qa: Checking the live app')).toBeGreaterThan(
+      tasks.indexOf('devops: Shipping the release'),
+    );
     const live = EvidenceReport.parse(JSON.parse(evidence[1]?.content ?? '{}'));
     expect(live.target).toBe('live');
     expect(live.checks.map((c) => [c.criterion, c.status])).toEqual([

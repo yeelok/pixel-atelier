@@ -39,11 +39,12 @@ export async function waitHealthy(
   const interval = opts.intervalMs ?? 3000;
   while (Date.now() < deadline) {
     if (opts.signal?.aborted) return { ok: false, reason: 'aborted' };
-    if (await containers.probe(spec.name, spec.containerPort, spec.hostPort, spec.path)) {
-      return { ok: true, reason: 'healthy' };
-    }
+    // Our own process first: once it has exited, an answer on the port is someone else's.
     if (!(await containers.isRunning(spec.name))) {
       return { ok: false, reason: 'the app process exited' };
+    }
+    if (await containers.probe(spec.name, spec.containerPort, spec.hostPort, spec.path)) {
+      return { ok: true, reason: 'healthy' };
     }
     await new Promise((r) => setTimeout(r, interval));
   }

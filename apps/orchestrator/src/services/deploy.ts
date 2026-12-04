@@ -209,16 +209,20 @@ export class DeployService {
     const command = [o.manifest.install, o.manifest.build, o.manifest.start]
       .filter(Boolean)
       .join(' && ');
-    await containers.start({
-      name: o.name,
-      dir: o.dir,
-      command,
-      env: { NODE_ENV: 'production', ...o.env },
-      hostPort: o.port,
-      containerPort: o.manifest.port,
-      restart: true,
-      labels: { 'pixel-atelier.kind': 'app', 'pixel-atelier.project': o.projectId },
-    });
+    try {
+      await containers.start({
+        name: o.name,
+        dir: o.dir,
+        command,
+        env: { NODE_ENV: 'production', ...o.env },
+        hostPort: o.port,
+        containerPort: o.manifest.port,
+        restart: true,
+        labels: { 'pixel-atelier.kind': 'app', 'pixel-atelier.project': o.projectId },
+      });
+    } catch (err) {
+      return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+    }
     return waitHealthy(
       containers,
       {

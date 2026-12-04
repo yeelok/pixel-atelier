@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ProjectRow } from '../db/store.js';
 import { Store } from '../db/store.js';
 import { EventBus } from '../events/bus.js';
-import { FakeContainers } from '../sandbox/containers.js';
+import { FakeContainers, waitHealthy } from '../sandbox/containers.js';
 import { createTestDb } from '../testing/harness.js';
 import { appName, DeployService } from './deploy.js';
 import { PortAllocator } from './ports.js';
@@ -125,5 +125,27 @@ describe('DeployService relaunch', () => {
     expect(containers.started.length).toBe(startsBefore + 1);
     expect(containers.running.has(appName(stopped.slug))).toBe(true);
     expect(lines).toEqual([`relaunched app ${stopped.slug}`]);
+  });
+
+  it('fails clearly when the app cannot start, e.g. another program holds its port', async () => {
+    const project = await deployed('Blocked app');
+    containers.start = () => Promise.reject(new Error('Port 41000 is in use by another program'));
+    const result = await deployer.relaunch(project.id);
+    expect(result.ok).toBe(false);
+    expect((await deployer.status(project.id)).error).toMatch(/in use by another program/);
+  });
+});
+
+describe('waitHealthy', () => {
+  it("does not take an answer on the port as healthy once the app's own process has exited", async () => {
+    const gone = Object.assign(new FakeContainers(), {
+      isRunning: () => Promise.resolve(false),
+      probe: () => Promise.resolve(true),
+    });
+    const spec = { name: 'app', containerPort: 3000, hostPort: 41000, path: '/' };
+    expect(await waitHealthy(gone, spec, { timeoutMs: 100, intervalMs: 10 })).toEqual({
+      ok: false,
+      reason: 'the app process exited',
+    });
   });
 });
