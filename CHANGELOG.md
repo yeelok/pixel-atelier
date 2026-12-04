@@ -57,10 +57,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - `@pixel-atelier/events`: REST contracts and new event types; event ids are now monotonic ULIDs (2026-12-03).
 
 ### Changed
+- Release gate: a criterion QA can't show from outside the app no longer makes the gate ask when QA names the tests that cover it and those tests are in the reviewed code, which the factory's own test run passed. Such checks show as "Covered by tests" with the test files (FR-027, ADR-0007 amended, S4-Q64, 2026-12-05).
 - Deploy: QA no longer checks the app again once it is live; Deploy ends when the app is up and answers its health check, and the run report links the deployed app and shows QA's evidence from the preview (S4-Q63, 2026-12-05).
 - Office: the camera is fixed and always shows the whole floor. The Room, Follow and Fit controls and the F key are gone, and dragging, swiping, scrolling and pinching no longer pan or zoom it. The Team panel selects a person instead of following them (S4-Q60, 2026-12-04).
 
 ### Fixed
+- Local development: agents could run no shell command, because Claude asks before each one and a headless run can't answer, so the Engineer and Reviewer never ran the tests and QA couldn't look at the preview. Agents may now run read-only git, the npm install/test/build steps, the manifest's own commands and, for QA, `curl` to the preview's address (ADR-0008, S4-Q64, 2026-12-05).
 - Deploy: a copy of the app left running by an earlier factory process is stopped before the new copy starts, so the health check and QA no longer test the old app; another program on the port fails the start with its pid. QA shows "Checking the live app" while it checks the deployed app (S4-Q62, 2026-12-05).
 - Office: a TV plays its game only while someone sits or stands at it, and is off otherwise (S4-Q61, 2026-12-04).
 - Phones: the office's room and follow menus are narrower ("Room…", "Follow…", an icon for Fit) so they no longer cover the Shipped sign, and the gate option reads "When it matters" so it is not cut off (2026-12-04).

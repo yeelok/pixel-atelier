@@ -178,12 +178,18 @@ export const EvidenceCheck = z.object({
   /** The criterion's text from the spec. */
   text: z.string().default(''),
   title: z.string(),
-  status: z.enum(['passed', 'failed', 'not_checked']),
+  /**
+   * `tested`: it can't be shown from outside the app, but QA named the tests that cover it and
+   * the factory's own test run of the reviewed code passed with them in it.
+   */
+  status: z.enum(['passed', 'failed', 'tested', 'not_checked']),
   steps: z.array(EvidenceStep).default([]),
   /** Screenshots, as file names under the run's evidence. */
   shots: z.array(z.object({ file: z.string(), caption: z.string() })).default([]),
   /** Why it was not checked automatically, or what went wrong. */
   note: z.string().optional(),
+  /** Test files that cover it, when it can't be shown in a browser or over HTTP. */
+  tests: z.array(z.string()).optional(),
 });
 export type EvidenceCheck = z.infer<typeof EvidenceCheck>;
 

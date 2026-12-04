@@ -24,6 +24,7 @@ export type InvokeOptions = {
   network?: 'agent' | 'apps';
   timeoutMs?: number;
   model?: string;
+  allowedCommands?: string[];
 };
 
 /**
@@ -106,6 +107,7 @@ export class AgentInvoker {
           ...(o.env && { env: o.env }),
           ...(o.network && { network: o.network }),
           ...(o.model && { model: o.model }),
+          ...(o.allowedCommands?.length && { allowedCommands: o.allowedCommands }),
         },
         onActivity,
       );

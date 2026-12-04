@@ -256,7 +256,10 @@ describe('factory end to end (fake agents)', () => {
     expect(report.checks.map((c) => [c.criterion, c.status])).toEqual([
       ['AC-1', 'passed'],
       ['AC-2', 'passed'],
+      // Not visible from outside, but the factory's passing test run covers it: no need to ask.
+      ['AC-3', 'tested'],
     ]);
+    expect(report.checks[2]?.tests).toEqual(['test.mjs']);
     // The browser check has a screenshot, served by the API; the HTTP check shows the response.
     const shot = report.checks[0]?.shots[0]?.file ?? '';
     expect(shot).toMatch(/^preview-ac-1\.png$/);

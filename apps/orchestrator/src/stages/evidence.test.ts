@@ -5,7 +5,9 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { PlaywrightEvidence, describeStep, type QaPlan } from './evidence.js';
+import type { EvidenceReport } from '@pixel-atelier/events';
+
+import { PlaywrightEvidence, creditTests, describeStep, type QaPlan } from './evidence.js';
 
 /** A tiny app with a form, an API, and a page that tries to load from another site. */
 describe('PlaywrightEvidence', () => {
@@ -123,5 +125,50 @@ describe('PlaywrightEvidence', () => {
       'POST /api → expect status 201',
     );
     expect(describeStep({ do: 'press', key: 'Enter' })).toBe('Press Enter');
+  });
+});
+
+describe('creditTests', () => {
+  const check = (criterion: string, status: 'passed' | 'not_checked', tests?: string[]) => ({
+    criterion,
+    text: '',
+    title: criterion,
+    status,
+    steps: [],
+    shots: [],
+    note: 'Not visible from outside.',
+    ...(tests && { tests }),
+  });
+  const report: EvidenceReport = {
+    target: 'preview',
+    url: 'http://x',
+    checks: [
+      check('AC-1', 'passed'),
+      check('AC-2', 'not_checked', ['test/a.test.js', 'test/b.test.js']),
+      check('AC-3', 'not_checked'),
+      check('AC-4', 'not_checked', ['test/changed.test.js']),
+      check('AC-5', 'not_checked', ['../outside.js', '/etc/passwd', '-x']),
+    ],
+  };
+
+  it('counts named tests in the reviewed code and leaves everything else for the owner', async () => {
+    const asked: string[] = [];
+    const reviewed = new Set(['test/a.test.js', 'test/b.test.js']);
+    const out = await creditTests(report, (f) => {
+      asked.push(f);
+      return Promise.resolve(reviewed.has(f));
+    });
+    expect(out.checks.map((c) => [c.criterion, c.status])).toEqual([
+      ['AC-1', 'passed'],
+      ['AC-2', 'tested'],
+      ['AC-3', 'not_checked'],
+      ['AC-4', 'not_checked'],
+      ['AC-5', 'not_checked'],
+    ]);
+    expect(out.checks[3]?.note).toBe(
+      "Not visible from outside. The tests named for it (test/changed.test.js) are not in the reviewed code, so they don't count.",
+    );
+    // Paths that could leave the repository are never looked up.
+    expect(asked).toEqual(['test/a.test.js', 'test/b.test.js', 'test/changed.test.js']);
   });
 });

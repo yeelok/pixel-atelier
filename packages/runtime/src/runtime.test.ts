@@ -209,6 +209,25 @@ describe('CliRuntime', () => {
     expect(launcher.specs.map((s) => s.env.CLAUDE_CODE_OAUTH_TOKEN)).toEqual(['old', 'new']);
   });
 
+  it('lets agents run the allowed commands where the CLI would otherwise ask', () => {
+    const make = (permissionMode: 'acceptEdits' | 'bypassPermissions') =>
+      new CliRuntime({
+        launcher: new FakeLauncher(),
+        auth: { mode: 'cli-subscription', oauthToken: 'tok' },
+        permissionMode,
+      });
+    const withCommands = { ...request, allowedCommands: ['npm test', 'npm test *'] };
+    const args = make('acceptEdits').buildArgs(withCommands);
+    expect(args.slice(args.indexOf('--allowedTools'))).toEqual([
+      '--allowedTools',
+      'Bash(npm test)',
+      'Bash(npm test *)',
+    ]);
+    expect(make('acceptEdits').buildArgs(request)).not.toContain('--allowedTools');
+    // Inside a runner container nothing asks, so there is nothing to allow.
+    expect(make('bypassPermissions').buildArgs(withCommands)).not.toContain('--allowedTools');
+  });
+
   it('turns an unreadable token into an AuthPolicyError', () => {
     const rt = new CliRuntime({
       launcher: new FakeLauncher(),

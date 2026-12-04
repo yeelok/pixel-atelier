@@ -75,6 +75,11 @@ export type AgentRequest = {
   env?: Record<string, string>;
   /** `apps` lets the QA agent reach previews and deployed apps. */
   network?: 'agent' | 'apps';
+  /**
+   * Shell commands the agent may run without asking, as Claude Code Bash rules (`npm test *`).
+   * Only needed where the CLI asks before running commands (local development, ADR-0008).
+   */
+  allowedCommands?: string[];
 };
 
 /** Runs one agent invocation to completion. */

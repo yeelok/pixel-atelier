@@ -216,7 +216,11 @@ Write \`${QA_PLAN_PATH}\`:
       "title": "The API lists todos",
       "steps": [{ "do": "request", "method": "GET", "path": "/api/todos", "status": 200, "contains": "Buy milk" }]
     },
-    { "criterion": "AC-3", "manual": "Why it can't be shown in a browser or over HTTP." }
+    {
+      "criterion": "AC-3",
+      "manual": "Why it can't be shown in a browser or over HTTP.",
+      "tests": ["test/todo-store.test.js"]
+    }
   ]
 }
 \`\`\`
@@ -232,5 +236,8 @@ Steps (\`do\`):
 
 Each check starts in a fresh browser, so open a page first. Write at least one check for every
 criterion, in order. Use \`manual\` only when a criterion truly can't be observed from outside
-(e.g. which runtime version is used), and say why; the owner will be asked to confirm those.${feedbackSection(ctx.feedback)}`;
+(e.g. which runtime version is used), and say why. If the app's own tests cover it, list those
+test files in \`tests\` (paths from the repo root). Read them first: name only files whose tests
+really check the criterion. The factory's test run has already passed on this code, so a check
+with tests counts as covered; one without is sent to the owner to confirm.${feedbackSection(ctx.feedback)}`;
 }

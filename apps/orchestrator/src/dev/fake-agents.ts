@@ -46,7 +46,7 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
         await pause();
         await write(
           specPath(runId),
-          `# ${title}\n\n## Summary\nA one-page web app that greets visitors.\n\n## User stories\n- As a visitor, I want to see a greeting, so that I know the app works.\n\n## Acceptance criteria\n- [ ] AC-1: GET / returns HTTP 200 with a page containing "Hello from PixelAtelier".\n- [ ] AC-2: GET /health returns {"ok":true}.\n\n## Out of scope\n- Accounts, persistence.\n\n## Assumptions\n- Demo spec written by the fake runtime.\n`,
+          `# ${title}\n\n## Summary\nA one-page web app that greets visitors.\n\n## User stories\n- As a visitor, I want to see a greeting, so that I know the app works.\n\n## Acceptance criteria\n- [ ] AC-1: GET / returns HTTP 200 with a page containing "Hello from PixelAtelier".\n- [ ] AC-2: GET /health returns {"ok":true}.\n- [ ] AC-3: server.mjs exports its request handler, so the tests can drive it.\n\n## Out of scope\n- Accounts, persistence.\n\n## Assumptions\n- Demo spec written by the fake runtime.\n`,
         );
         await ownerCheck('Small, clear request with two checkable criteria');
         break;
@@ -153,6 +153,12 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
                       contains: '"ok":true',
                     },
                   ],
+                },
+                {
+                  criterion: 'AC-3',
+                  title: 'The tests drive the exported handler',
+                  manual: 'This is about the code, not something a visitor can see.',
+                  tests: ['test.mjs'],
                 },
               ],
             },

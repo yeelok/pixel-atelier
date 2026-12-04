@@ -58,6 +58,8 @@ export const QaPlan = z.object({
       steps: z.array(QaStep).default([]),
       /** Why this criterion can't be shown in a browser or over HTTP. */
       manual: z.string().optional(),
+      /** With `manual`: the repo's test files that cover it. */
+      tests: z.array(z.string()).optional(),
     }),
   ),
 });
@@ -173,7 +175,7 @@ export class PlaywrightEvidence implements EvidenceRunner {
         }
         for (const [i, p] of planned.entries()) {
           if (p.manual !== undefined || p.steps.length === 0) {
-            checks.push(notChecked(c, p.manual ?? 'No steps.', p.title));
+            checks.push(notChecked(c, p.manual ?? 'No steps.', p.title, p.tests));
             continue;
           }
           const name = `${o.target}-${slug(c.id)}${planned.length > 1 ? `-${String(i + 1)}` : ''}`;
@@ -317,7 +319,12 @@ export class PlaywrightEvidence implements EvidenceRunner {
   }
 }
 
-function notChecked(c: { id: string; text: string }, note: string, title?: string): EvidenceCheck {
+function notChecked(
+  c: { id: string; text: string },
+  note: string,
+  title?: string,
+  tests: string[] = [],
+): EvidenceCheck {
   return {
     criterion: c.id,
     text: c.text,
@@ -326,7 +333,40 @@ function notChecked(c: { id: string; text: string }, note: string, title?: strin
     steps: [],
     shots: [],
     note,
+    ...(tests.length > 0 && { tests }),
   };
+}
+
+const SAFE_PATH = /^(?![-/])(?!.*(?:^|\/)\.\.(?:\/|$))[\w./@+-]+$/;
+
+/**
+ * Counts a criterion QA can't show from outside as `tested` when QA named the test files that
+ * cover it and each one is in the reviewed commit, unchanged since the factory's own test run
+ * passed on it. Anything else stays `not_checked`, so the owner is still asked about it.
+ */
+export async function creditTests(
+  report: EvidenceReport,
+  inReviewedCode: (file: string) => Promise<boolean>,
+): Promise<EvidenceReport> {
+  const checks: EvidenceCheck[] = [];
+  for (const c of report.checks) {
+    const tests = c.tests ?? [];
+    if (c.status !== 'not_checked' || tests.length === 0) {
+      checks.push(c);
+      continue;
+    }
+    const missing: string[] = [];
+    for (const f of tests) {
+      if (!SAFE_PATH.test(f) || !(await inReviewedCode(f))) missing.push(f);
+    }
+    if (missing.length === 0) {
+      checks.push({ ...c, status: 'tested' });
+    } else {
+      const why = `The tests named for it (${missing.join(', ')}) are not in the reviewed code, so they don't count.`;
+      checks.push({ ...c, note: c.note ? `${c.note} ${why}` : why });
+    }
+  }
+  return { ...report, checks };
 }
 
 /** The app under test is untrusted: it may only load from its own origin. */

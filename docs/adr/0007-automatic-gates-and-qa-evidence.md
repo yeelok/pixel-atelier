@@ -42,7 +42,11 @@ Options 2 and 4.
   - The task list has more than 20 tasks.
   - The change is more than 1500 lines.
   - The Reviewer rates the risk "high".
-  - Any criterion could not be checked automatically.
+  - Any criterion could not be checked automatically. Amended 2026-12-05 (S4-Q64): a criterion
+    QA can't show from outside counts as checked when QA names the test files that cover it and
+    each is in the reviewed commit, unchanged since the factory's own test run passed on it
+    (status `tested`, "Covered by tests"). One with no tests, or whose tests aren't in that
+    commit, still asks the owner.
   - The owner already sent this gate back once in the run.
 - A gate that approves itself records `gate.decided` with `auto: true` and the reasons, and
   sends no notification.

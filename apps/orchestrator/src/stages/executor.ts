@@ -51,9 +51,10 @@ import type { Watchdog } from '../watchdog/watchdog.js';
 import type { GitService } from '../workspace/git.js';
 import { readWorkspaceFile } from '../workspace/safe-fs.js';
 import type { AgentInvoker } from './agents.js';
+import { agentCommands } from './agent-commands.js';
 import { findComments, type FoundComment } from './comments.js';
 import { mergeWithConflictRecovery } from './merge.js';
-import { EvidenceUnavailableError, QaPlan, type EvidenceRunner } from './evidence.js';
+import { creditTests, EvidenceUnavailableError, QaPlan, type EvidenceRunner } from './evidence.js';
 import { runShell, verify, type VerifyResult } from './verify.js';
 
 export const ReviewReport = z.object({
@@ -305,7 +306,14 @@ export class FactoryExecutor implements StageExecutor {
     // the screenshots as evidence, so the owner can judge the release without reading code.
     let evidence: EvidenceReport;
     try {
-      evidence = await this.qaEvidence(ctx, ws, preview.internalUrl, preview.checkUrl, preview.url);
+      evidence = await this.qaEvidence(
+        ctx,
+        ws,
+        head,
+        preview.internalUrl,
+        preview.checkUrl,
+        preview.url,
+      );
     } catch (err) {
       await this.deps.preview.stop(run.id);
       throw err;
@@ -421,6 +429,7 @@ export class FactoryExecutor implements StageExecutor {
   private async qaEvidence(
     ctx: StageContext,
     ws: string,
+    head: string,
     agentUrl: string,
     checkUrl: string,
     url: string,
@@ -442,13 +451,21 @@ export class FactoryExecutor implements StageExecutor {
         criteria,
       }),
       ws,
-      { network: 'apps' },
+      { network: 'apps', appUrl: agentUrl },
     );
     const raw = await readWorkspaceFile(ws, QA_PLAN_PATH);
     const plan = raw ? QaPlan.safeParse(safeJson(raw)) : null;
     if (!plan?.success) throw retry(`QA did not write a valid ${QA_PLAN_PATH}`);
     await this.deps.store.setKv(`qa-plan:${run.id}`, plan.data);
-    const report = await this.runEvidence(run, 'preview', checkUrl, url, plan.data, criteria);
+    // CI passed on `head` before QA started, so tests QA names are credited only if the
+    // workspace still matches that commit.
+    const report = await creditTests(
+      await this.runEvidence(run, 'preview', checkUrl, url, plan.data, criteria),
+      async (file) => {
+        const reviewed = await this.deps.git.show(run.projectId, head, file);
+        return reviewed !== null && (await readWorkspaceFile(ws, file))?.trim() === reviewed;
+      },
+    );
     await this.artifact(run, 'evidence', 'QA evidence', 'review', JSON.stringify(report, null, 2));
     const failed = report.checks.some((c) => c.status === 'failed');
     await this.deps.store.setKv(
@@ -558,10 +575,17 @@ export class FactoryExecutor implements StageExecutor {
     task: string,
     prompt: string,
     workspaceDir: string,
-    extra: { network?: 'agent' | 'apps' } = {},
+    extra: { network?: 'agent' | 'apps'; appUrl?: string } = {},
   ): Promise<AgentResult> {
     const stage = MODEL_STAGE[role];
     const model = stage ? await this.deps.settings.model(stage) : undefined;
+    const manifest = AppManifest.safeParse(
+      safeJson((await readWorkspaceFile(workspaceDir, MANIFEST_PATH)) ?? ''),
+    );
+    const allowedCommands = agentCommands({
+      manifest: manifest.success ? manifest.data : null,
+      appUrl: extra.appUrl,
+    });
     let result: AgentResult;
     try {
       result = await this.deps.agents.invoke({
@@ -573,7 +597,8 @@ export class FactoryExecutor implements StageExecutor {
         signal: ctx.signal,
         env: await this.deps.secrets.env(ctx.project.id),
         ...(model && { model }),
-        ...extra,
+        ...(extra.network && { network: extra.network }),
+        allowedCommands,
       });
     } catch (err) {
       // Missing credentials or a forbidden variable: trying again can't help.

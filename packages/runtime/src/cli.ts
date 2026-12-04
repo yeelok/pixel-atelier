@@ -103,6 +103,11 @@ export class CliRuntime implements ModelRuntime {
     if (model) args.push('--model', model);
     const maxTurns = request.maxTurns ?? this.options.defaultMaxTurns;
     if (maxTurns) args.push('--max-turns', String(maxTurns));
+    // Headless runs can't answer a permission prompt, so a command that needs one just fails.
+    const commands = request.allowedCommands ?? [];
+    if (this.options.permissionMode === 'acceptEdits' && commands.length > 0) {
+      args.push('--allowedTools', ...commands.map((c) => `Bash(${c})`));
+    }
     return args;
   }
 

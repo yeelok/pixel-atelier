@@ -1,7 +1,7 @@
 'use client';
 
 import { EvidenceReport, type ArtifactDto, type EvidenceCheck } from '@pixel-atelier/events';
-import { CircleAlert, CircleCheck, CircleHelp, ExternalLink, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleHelp, ExternalLink, FlaskConical, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { api } from '@/lib/api';
@@ -20,6 +20,7 @@ export function parseEvidence(artifact: ArtifactDto | undefined): EvidenceReport
 const STATUS = {
   passed: { icon: CircleCheck, label: 'Shown working', className: 'text-good' },
   failed: { icon: CircleAlert, label: 'Failed', className: 'text-bad' },
+  tested: { icon: FlaskConical, label: 'Covered by tests', className: 'text-good' },
   not_checked: { icon: CircleHelp, label: 'Not checked', className: 'text-warn' },
 } as const;
 
@@ -28,6 +29,7 @@ export function evidenceSummary(r: EvidenceReport): string {
   const n = (s: EvidenceCheck['status']) => r.checks.filter((c) => c.status === s).length;
   const parts = [`${String(n('passed'))} of ${String(r.checks.length)} shown working`];
   if (n('failed')) parts.push(`${String(n('failed'))} failed`);
+  if (n('tested')) parts.push(`${String(n('tested'))} covered by tests`);
   if (n('not_checked')) parts.push(`${String(n('not_checked'))} not checked`);
   return parts.join(', ');
 }
@@ -76,6 +78,17 @@ export function EvidenceView({ runId, report }: { runId: string; report: Evidenc
                 <span className={cn('shrink-0 text-xs font-semibold', s.className)}>{s.label}</span>
               </div>
               {c.note && <p className="mt-2 text-xs text-fg-muted">{c.note}</p>}
+              {c.tests && c.tests.length > 0 && (
+                <p className="mt-1 text-xs text-fg-muted">
+                  {c.status === 'tested' ? 'Passing tests: ' : 'Tests named: '}
+                  {c.tests.map((t, j) => (
+                    <span key={t}>
+                      {j > 0 && ', '}
+                      <code className="font-mono">{t}</code>
+                    </span>
+                  ))}
+                </p>
+              )}
               {c.steps.length > 0 && (
                 <ol className="mt-2 space-y-1 border-l border-line pl-3 text-xs">
                   {c.steps.map((st, j) => (

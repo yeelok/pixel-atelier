@@ -88,7 +88,7 @@ test('a run goes from idea to deployed app through all three gates', async ({ pa
   expect(await (await request.get(previewUrl ?? '')).text()).toContain('Hello from PixelAtelier');
   // QA's evidence comes first, with screenshots; the code is one click away.
   const evidence = panel.getByTestId('evidence');
-  await expect(evidence).toContainText('2 of 2 shown working on the preview');
+  await expect(evidence).toContainText('2 of 3 shown working, 1 covered by tests on the preview');
   await expect(evidence.getByRole('listitem', { name: 'AC-2: Shown working' })).toContainText(
     'HTTP 200',
   );
@@ -100,7 +100,7 @@ test('a run goes from idea to deployed app through all three gates', async ({ pa
   // The final report shows QA's checks from the preview and links the deployed app; QA does
   // not check again once the app is live (S4-Q63).
   await expect(drawer.getByTestId('run-report')).toContainText(
-    '2 of 2 shown working on the preview',
+    '2 of 3 shown working, 1 covered by tests on the preview',
   );
   await expect(
     drawer.getByTestId('run-report').getByRole('link', { name: 'Open the app' }),
@@ -223,7 +223,7 @@ test('a routine run passes its gates on its own and reports with evidence', asyn
 
   await page.goto(`/runs/${id}`);
   const report = page.getByTestId('run-report');
-  await expect(report).toContainText('2 of 2 shown working on the preview');
+  await expect(report).toContainText('2 of 3 shown working, 1 covered by tests on the preview');
   await expectScreenshot(report.getByRole('img', { name: 'AC-1: Result' }));
   await expect(page.getByText('Approved automatically').first()).toBeAttached();
 
