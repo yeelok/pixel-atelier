@@ -175,7 +175,7 @@ export function Settings() {
                   change({ gates: { ...draft.gates, [g.id]: e.target.value as GatePolicy } });
                 }}
               >
-                <option value="auto">When it matters (AI decides)</option>
+                <option value="auto">When it matters</option>
                 <option value="always">Always ask me</option>
               </select>
             </div>

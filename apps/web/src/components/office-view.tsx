@@ -453,13 +453,13 @@ function Toolbar({
     <div className="pointer-events-none absolute top-2 left-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1.5">
       <select
         aria-label="Jump to a room"
-        className={cn(HUD_SELECT, 'pointer-events-auto')}
+        className={cn(HUD_SELECT, 'pointer-events-auto w-24 sm:w-auto')}
         value=""
         onChange={(e) => {
           if (e.target.value) onZone(e.target.value as ZoneId);
         }}
       >
-        <option value="">Jump to room…</option>
+        <option value="">Room…</option>
         {ZONE_IDS.map((id) => (
           <option key={id} value={id}>
             {ZONE_LABEL[id]}
@@ -468,13 +468,13 @@ function Toolbar({
       </select>
       <select
         aria-label="Follow an agent"
-        className={cn(HUD_SELECT, 'pointer-events-auto')}
+        className={cn(HUD_SELECT, 'pointer-events-auto w-24 sm:w-auto')}
         value={follow}
         onChange={(e) => {
           onFollow(e.target.value);
         }}
       >
-        <option value="">Follow nobody</option>
+        <option value="">Follow…</option>
         {Object.values(office.agents).map((a) => (
           <option key={a.id} value={a.id}>
             Follow {agentName(a)}
@@ -486,8 +486,10 @@ function Toolbar({
         className={cn(HUD_SELECT, 'pointer-events-auto inline-flex items-center gap-1')}
         onClick={onFit}
         title="Fit the office (F)"
+        aria-label="Fit the office"
       >
-        <Maximize size={12} aria-hidden /> Fit
+        <Maximize size={12} aria-hidden />
+        <span className="hidden sm:inline">Fit</span>
       </button>
       {replaying ? (
         <span className="pointer-events-auto flex items-center gap-1.5">
@@ -500,7 +502,7 @@ function Toolbar({
         finished.length > 0 && (
           <select
             aria-label="Replay a finished run"
-            className={cn(HUD_SELECT, 'pointer-events-auto')}
+            className={cn(HUD_SELECT, 'pointer-events-auto w-24 sm:w-auto')}
             value=""
             onChange={(e) => {
               if (e.target.value) onReplay(e.target.value);
