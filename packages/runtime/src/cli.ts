@@ -9,8 +9,11 @@ import type {
 } from './types.js';
 
 export type CliAuth =
-  /** Subscription OAuth token from `claude setup-token` (default, ADR-0002). */
-  | { mode: 'cli-subscription'; oauthToken: string }
+  /**
+   * Subscription OAuth token from `claude setup-token` (default, ADR-0002). A function is
+   * called before every run, so a token replaced on disk is used without a restart.
+   */
+  | { mode: 'cli-subscription'; oauthToken: string | (() => string) }
   /**
    * Subscription auth already present where the CLI runs (e.g. a developer's own `claude login`).
    * Only for local development; nothing is injected.
@@ -73,9 +76,9 @@ export class CliRuntime implements ModelRuntime {
         );
       }
       if (auth.oauthToken !== null) {
-        if (!auth.oauthToken)
-          throw new AuthPolicyError('cli-subscription mode needs an OAuth token');
-        env.CLAUDE_CODE_OAUTH_TOKEN = auth.oauthToken;
+        const token = currentToken(auth.oauthToken);
+        if (!token) throw new AuthPolicyError('cli-subscription mode needs an OAuth token');
+        env.CLAUDE_CODE_OAUTH_TOKEN = token;
       }
     }
     // Keep the CLI quiet and non-interactive in the sandbox.
@@ -125,5 +128,16 @@ export class CliRuntime implements ModelRuntime {
       },
     );
     return parser.finish({ ...exit, stderr });
+  }
+}
+
+function currentToken(source: string | (() => string)): string {
+  if (typeof source === 'string') return source;
+  try {
+    return source();
+  } catch (err) {
+    // The reader's message names the file, never its contents.
+    const why = err instanceof Error ? err.message : String(err);
+    throw new AuthPolicyError(`the Claude token could not be read (${why})`, { cause: err });
   }
 }

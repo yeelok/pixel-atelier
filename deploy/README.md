@@ -35,6 +35,8 @@ Run everything below on the VM, as the user that owns `/srv/pixel-atelier` (uid 
    | `github_token`       | Fine-grained token: create repos, open and merge PRs (NFR-014) | Creating repos and PR merges       |
    | `secrets_key`        | 32 random bytes as hex: `openssl rand -hex 32`                 | Per-project app secrets            |
 
+   The factory reads `claude_oauth_token` again before every agent run, so to replace an expired token, overwrite the file and press Resume on the paused run; no restart is needed. The other secrets are read at startup.
+
    The SSH key, GitHub token and secrets key are optional. Without them the factory keeps work in its local git mirror and merges locally, and project secrets are disabled. Existing-repo (feature) runs need the SSH key.
 
    ```bash

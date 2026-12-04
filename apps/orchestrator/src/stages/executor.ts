@@ -108,7 +108,7 @@ const retry = (reason: string) => new Outcome({ type: 'retry', reason });
 /** Pause reason when the `claude` CLI isn't logged in or its session expired. */
 export const CLAUDE_LOGIN_PAUSE =
   'Claude is not logged in on the factory: run `claude` and log in (or, with a token file, put a ' +
-  'new `claude setup-token` token in it and restart the factory), then Resume';
+  'new `claude setup-token` token in it), then Resume';
 
 /** Which settings entry picks each role's model. */
 const MODEL_STAGE: Partial<Record<AgentRole, ModelStage>> = {

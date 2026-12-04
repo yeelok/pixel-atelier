@@ -155,7 +155,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
               mode: 'cli-subscription' as const,
               // Local development may rely on the developer's own `claude login`.
               oauthToken: config.oauthTokenFile
-                ? readSecretFile(config.oauthTokenFile)
+                ? secretFileReader(config.oauthTokenFile)
                 : config.sandbox === 'local'
                   ? null
                   : readSecretFile(requireFile(null, 'CLAUDE_OAUTH_TOKEN_FILE')),
@@ -330,6 +330,15 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
       localContainers?.stopAll();
     },
   };
+}
+
+/**
+ * Read a secret file once now, so a missing file still stops startup, then again on every
+ * call, so a replaced token (e.g. a new `claude setup-token`) is used without a restart.
+ */
+function secretFileReader(path: string): () => string {
+  readSecretFile(path);
+  return () => readSecretFile(path);
 }
 
 function requireFile(path: string | null, name: string): string {

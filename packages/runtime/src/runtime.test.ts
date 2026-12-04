@@ -195,6 +195,38 @@ describe('CliRuntime', () => {
     ]);
   });
 
+  it('asks for the OAuth token again on every run', async () => {
+    const launcher = new FakeLauncher(() => ({ stdout: fixture('success.jsonl') }));
+    let token = 'old';
+    const rt = new CliRuntime({
+      launcher,
+      auth: { mode: 'cli-subscription', oauthToken: () => token },
+      permissionMode: 'acceptEdits',
+    });
+    await rt.run(request, () => undefined);
+    token = 'new';
+    await rt.run(request, () => undefined);
+    expect(launcher.specs.map((s) => s.env.CLAUDE_CODE_OAUTH_TOKEN)).toEqual(['old', 'new']);
+  });
+
+  it('turns an unreadable token into an AuthPolicyError', () => {
+    const rt = new CliRuntime({
+      launcher: new FakeLauncher(),
+      auth: {
+        mode: 'cli-subscription',
+        oauthToken: () => {
+          throw new Error('secret file is empty: /run/secrets/claude_oauth_token');
+        },
+      },
+      permissionMode: 'acceptEdits',
+    });
+    expect(() => rt.buildEnv()).toThrow(
+      new AuthPolicyError(
+        'the Claude token could not be read (secret file is empty: /run/secrets/claude_oauth_token)',
+      ),
+    );
+  });
+
   it('hard-fails if an API key leaks into subscription mode', () => {
     const rt = new CliRuntime({
       launcher: new FakeLauncher(),
