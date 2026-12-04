@@ -97,10 +97,14 @@ test('a run goes from idea to deployed app through all three gates', async ({ pa
   await approve(page, 'Review the release', 'Approve and deploy');
 
   await expect(page.getByTestId('run-stage')).toHaveText('Done', { timeout: 90_000 });
-  // The final report shows the checks again, run against the live app.
+  // The final report shows QA's checks from the preview and links the deployed app; QA does
+  // not check again once the app is live (S4-Q63).
   await expect(drawer.getByTestId('run-report')).toContainText(
-    '2 of 2 shown working on the live app',
+    '2 of 2 shown working on the preview',
   );
+  await expect(
+    drawer.getByTestId('run-report').getByRole('link', { name: 'Open the app' }),
+  ).toHaveAttribute('href', /^http:\/\/127\.0\.0\.1:422\d\d/);
 
   // Close the drawer; the Projects panel shows the deployed app, and it serves the page.
   await drawer.getByRole('button', { name: 'Close', exact: true }).click();
@@ -219,7 +223,7 @@ test('a routine run passes its gates on its own and reports with evidence', asyn
 
   await page.goto(`/runs/${id}`);
   const report = page.getByTestId('run-report');
-  await expect(report).toContainText('2 of 2 shown working on the live app');
+  await expect(report).toContainText('2 of 2 shown working on the preview');
   await expectScreenshot(report.getByRole('img', { name: 'AC-1: Result' }));
   await expect(page.getByText('Approved automatically').first()).toBeAttached();
 

@@ -9,15 +9,13 @@ import { InvalidTransitionError, NotFoundError } from '../pipeline/engine.js';
 import type { EventBus } from '../events/bus.js';
 import { waitHealthy, type ContainerManager } from '../sandbox/containers.js';
 import type { GitService } from '../workspace/git.js';
-import { checkUrl } from './preview.js';
 import type { PortAllocator } from './ports.js';
 import type { SecretsService } from './secrets.js';
 
 export const appName = (slug: string) => `pa-app-${slug}`;
 
 export type DeployResult =
-  | { ok: true; url: string; port: number; internalUrl: string; checkUrl: string; commit: string }
-  | { ok: false; reason: string };
+  { ok: true; url: string; port: number; commit: string } | { ok: false; reason: string };
 
 export type RelaunchResult = { ok: true; url: string } | { ok: false; reason: string };
 
@@ -85,16 +83,10 @@ export class DeployService {
     });
     await store.markProjectDeploymentsStopped(o.project.id, dep.id);
     await bus.emit('deploy.succeeded', { url, port }, { runId: o.run.id, projectId: o.project.id });
-    const internalUrl =
-      containers.kind === 'docker'
-        ? `http://${name}:${String(o.manifest.port)}`
-        : `http://127.0.0.1:${String(port)}`;
     return {
       ok: true,
       url,
       port,
-      internalUrl,
-      checkUrl: checkUrl(containers.kind, url, port),
       commit,
     };
   }

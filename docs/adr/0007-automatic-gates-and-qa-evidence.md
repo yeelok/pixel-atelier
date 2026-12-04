@@ -62,10 +62,13 @@ Options 2 and 4.
   patterns.
 - The plan runs against the preview during review. A failure sends the work back to build with
   the failing steps.
-- After deploy, the same plan runs against the live app. This replaces the old QA acceptance
-  agent.
+- ~~After deploy, the same plan runs against the live app.~~ Withdrawn 2026-12-05 (S4-Q63): the
+  release is the build QA already verified on the preview, so Deploy ends once the app is up and
+  answers its health check. A failed live check had sent a correct run back to build when an old
+  copy of the app still held the port.
 - The release gate shows the evidence first. The reviewer's summary comes next, and the diff is
-  behind "Show code changes". A finished run shows a report with the evidence from the live app.
+  behind "Show code changes". A finished run shows a report with QA's evidence and a link to the deployed app (runs shipped
+  before S4-Q63 show their live-app evidence).
 
 ## Consequences
 

@@ -293,8 +293,13 @@ function NeedsYou({
   return null;
 }
 
-/** The final report of a shipped run: the live app and QA's evidence against it. */
+/**
+ * The final report of a shipped run: the deployed app and QA's evidence. Runs shipped before
+ * S4-Q63 also have evidence from the live app; newer ones were verified once, on the preview.
+ */
 function Report({ run }: { run: RunDetailDto }) {
+  const { deployments } = useFactory();
+  const app = deployments.find((d) => d.runId === run.id && d.status !== 'failed');
   const live = [...run.artifacts]
     .reverse()
     .find((a) => a.kind === 'evidence' && a.stage === 'deploy');
@@ -316,14 +321,14 @@ function Report({ run }: { run: RunDetailDto }) {
       <div className="space-y-4 p-4">
         <div className="grid gap-3 sm:grid-cols-4">
           <Fact label="App">
-            {report?.target === 'live' ? (
+            {app ? (
               <a
-                href={report.url}
+                href={app.url}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-accent hover:underline"
               >
-                Open the live app <ExternalLink size={12} aria-hidden />
+                Open the app <ExternalLink size={12} aria-hidden />
               </a>
             ) : (
               <span className="text-fg-muted">See Projects</span>

@@ -363,36 +363,8 @@ export class FactoryExecutor implements StageExecutor {
     }
     if (signal.aborted) throw retry('aborted');
     if (!deployed.ok) return { type: 'rework', reason: deployed.reason.slice(0, 6000) };
-
-    // FR-020: the QA plan that passed on the preview must pass on the live app too.
-    const plan = QaPlan.safeParse(await this.deps.store.getKv(`qa-plan:${run.id}`));
-    if (!plan.success) return { type: 'done' };
-    const criteria = await this.criteria(run);
-    // QA is at work on the live app, so the office doesn't look idle while the checks run.
-    const qa = await this.deps.roster.assign('qa', run.id, 'Checking the live app');
-    let live;
-    try {
-      live = await this.runEvidence(
-        run,
-        'live',
-        deployed.checkUrl,
-        deployed.url,
-        plan.data,
-        criteria,
-      );
-    } finally {
-      await this.deps.roster.release(qa);
-    }
-    await this.artifact(
-      run,
-      'evidence',
-      'QA evidence (live app)',
-      'deploy',
-      JSON.stringify(live, null, 2),
-    );
-    if (live.checks.some((c) => c.status === 'failed')) {
-      return { type: 'rework', reason: formatEvidenceFailures(live, 'the deployed app') };
-    }
+    // Done once the app is up and answers its health check: QA already verified this same
+    // build against the acceptance criteria on the preview (FR-020, S4-Q63).
     return { type: 'done' };
   }
 

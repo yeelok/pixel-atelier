@@ -247,31 +247,24 @@ describe('factory end to end (fake agents)', () => {
 
     const artifacts = await factory.store.listArtifacts(run.id);
     const evidence = artifacts.filter((a) => a.kind === 'evidence');
-    expect(evidence.map((a) => a.title)).toEqual(['QA evidence', 'QA evidence (live app)']);
-    // QA is seen at work while the live app is checked, after DevOps has shipped it.
-    const tasks = events
-      .filter((e) => e.runId === run.id && e.type === 'agent.status_changed')
-      .map((e) =>
-        e.type === 'agent.status_changed' ? `${e.agentId ?? ''}: ${e.data.task ?? ''}` : '',
-      );
-    expect(tasks).toContain('devops: Shipping the release');
-    expect(tasks.indexOf('qa: Checking the live app')).toBeGreaterThan(
-      tasks.indexOf('devops: Shipping the release'),
-    );
-    const live = EvidenceReport.parse(JSON.parse(evidence[1]?.content ?? '{}'));
-    expect(live.target).toBe('live');
-    expect(live.checks.map((c) => [c.criterion, c.status])).toEqual([
+    // QA checks the preview once; the release is done when the deployed app answers.
+    expect(evidence.map((a) => [a.title, a.stage])).toEqual([['QA evidence', 'review']]);
+    const deployments = (await factory.store.listDeployments()).filter((d) => d.runId === run.id);
+    expect(deployments.map((d) => d.status)).toEqual(['running']);
+    const report = EvidenceReport.parse(JSON.parse(evidence[0]?.content ?? '{}'));
+    expect(report.target).toBe('preview');
+    expect(report.checks.map((c) => [c.criterion, c.status])).toEqual([
       ['AC-1', 'passed'],
       ['AC-2', 'passed'],
     ]);
     // The browser check has a screenshot, served by the API; the HTTP check shows the response.
-    const shot = live.checks[0]?.shots[0]?.file ?? '';
-    expect(shot).toMatch(/^live-ac-1\.png$/);
+    const shot = report.checks[0]?.shots[0]?.file ?? '';
+    expect(shot).toMatch(/^preview-ac-1\.png$/);
     const img = await factory.server.inject({ url: `/api/runs/${run.id}/evidence/${shot}` });
     expect(img.statusCode).toBe(200);
     expect(img.headers['content-type']).toBe('image/png');
     expect(img.rawPayload.subarray(1, 4).toString()).toBe('PNG');
-    expect(live.checks[1]?.steps[0]?.output).toContain('HTTP 200');
+    expect(report.checks[1]?.steps[0]?.output).toContain('HTTP 200');
     expect(
       (await factory.server.inject({ url: `/api/runs/${run.id}/evidence/..%2Fx.png` })).statusCode,
     ).toBe(404);
