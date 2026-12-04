@@ -38,6 +38,7 @@ import {
   folder,
   furnitureBitmap,
   gameScreen,
+  screenOff,
   GAME_FPS,
   GAME_FRAMES,
   icon,
@@ -261,8 +262,8 @@ export class OfficeRenderer {
   private readonly leds = new Graphics();
   private readonly ciLamp = new Graphics();
   private readonly racks: Point[] = [];
-  /** The game playing on each TV, and where in its loop each one is. */
-  private readonly screens: { s: Sprite; phase: number }[] = [];
+  /** Each TV's screen, who plays it, and where in the game's loop it is. */
+  private readonly screens: { s: Sprite; players: string[]; phase: number }[] = [];
   /** The floor plan in use: it follows the shape of the screen (S4-Q47). */
   private plan: Plan;
   private crowd: Crowd;
@@ -672,7 +673,7 @@ export class OfficeRenderer {
         f.kind === 'rug' ? this.backdrop : this.actors,
       );
       if (f.kind === 'rack') this.racks.push(px(f.at));
-      if (f.kind === 'tv') this.addScreen(tv);
+      if (f.kind === 'tv') this.addScreen(tv, f.players ?? []);
       if (f.kind === 'bench') this.ciLamp.position.set(f.at.x * TILE + 9, f.at.y * TILE - 12);
     }
     this.glows.addChild(this.leds, this.ciLamp, this.lamps, this.flash);
@@ -918,23 +919,32 @@ export class OfficeRenderer {
     );
   }
 
-  /** A game on the TV `tv`, drawn over its screen and played in `tick`. */
-  private addScreen(tv: Sprite): void {
-    const s = new Sprite(this.tex('game:0', () => gameScreen(0)));
+  /** The screen of the TV `tv`, played in `tick` while someone is at one of its `players` spots. */
+  private addScreen(tv: Sprite, players: string[]): void {
+    const s = new Sprite(this.tex('game:off', screenOff));
     s.position.set(tv.x - tv.width / 2 + TV_SCREEN.x, tv.y - tv.height + TV_SCREEN.y);
     s.zIndex = tv.zIndex + 0.01;
     s.eventMode = 'none';
     this.actors.addChild(s);
     // TVs in different places are at different points in the game.
-    this.screens.push({ s, phase: hash(`${String(tv.x)},${String(tv.y)}`) % GAME_FRAMES });
+    this.screens.push({
+      s,
+      players,
+      phase: hash(`${String(tv.x)},${String(tv.y)}`) % GAME_FRAMES,
+    });
   }
 
   // ---------- animation ----------
 
   private tick(dt: number): void {
     this.time += dt;
-    // The TVs play their game (a still frame with reduced motion).
-    for (const { s, phase } of this.screens) {
+    // A TV plays its game only while someone sits or stands at it (a still frame with reduced
+    // motion); otherwise it is off.
+    for (const { s, players, phase } of this.screens) {
+      if (!players.some((id) => this.crowd.using(id))) {
+        s.texture = this.tex('game:off', screenOff);
+        continue;
+      }
       const frame = this.opts.reducedMotion
         ? 0
         : (Math.floor(this.time * GAME_FPS) + phase) % GAME_FRAMES;

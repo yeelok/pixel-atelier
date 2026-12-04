@@ -12,6 +12,7 @@ import {
   pingPongTable,
   sideTable,
   trophyCase,
+  screenOff,
   tvStand,
   GAME_FRAMES,
   gameScreen,
@@ -176,9 +177,12 @@ describe('sprites', () => {
     for (const [i, b] of frames.entries())
       expect(b.px).not.toEqual(frames[(i + 1) % GAME_FRAMES]?.px);
     expect(gameScreen(GAME_FRAMES).px).toEqual(frames[0]?.px);
-    // The TV shows the first frame when nothing animates it.
+    // A TV nobody plays is off: dark, and unlike any frame of the game.
+    const off = screenOff();
+    expect([off.w, off.h]).toEqual([TV_SCREEN.w, TV_SCREEN.h]);
+    for (const b of frames) expect(off.px).not.toEqual(b.px);
     const tv = tvStand();
-    expect(getPx(tv, TV_SCREEN.x + 4, TV_SCREEN.y + 5)).toBe(getPx(frames[0] ?? tv, 4, 5));
+    expect(getPx(tv, TV_SCREEN.x + 4, TV_SCREEN.y + 5)).toBe(getPx(off, 4, 5));
   });
 
   it('sizes floor furniture the way the layout says', () => {

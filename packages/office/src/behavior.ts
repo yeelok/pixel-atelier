@@ -187,6 +187,14 @@ export class Crowd {
     return null;
   }
 
+  /** Whether someone has arrived at a spot and is using it (not just on the way). */
+  using(spotId: string): boolean {
+    const m = this.minds.get(this.claims.get(spotId) ?? '');
+    if (!m || m.route.length > 0) return false;
+    const spot = m.plan.kind === 'trip' || m.plan.kind === 'break' ? m.plan.spot : null;
+    return spot?.id === spotId && dist(m.pos, toPos(spot.feet)) <= ARRIVE;
+  }
+
   /** Advance everyone by `dt` seconds. */
   step(dt: number, agents: AgentInput[]): void {
     this.time += dt;

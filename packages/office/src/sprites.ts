@@ -725,11 +725,11 @@ export function cabinet(): Bitmap {
 
 const K = PALETTE.k ?? 0;
 
-/** A TV on a low cabinet, a game on screen and a console underneath. */
+/** A TV on a low cabinet, switched off, with a console underneath. */
 export function tvStand(): Bitmap {
   const b = bitmap(30, 22);
   fillRect(b, 2, 0, 26, 15, K);
-  blit(b, gameScreen(0), TV_SCREEN.x, TV_SCREEN.y);
+  blit(b, screenOff(), TV_SCREEN.x, TV_SCREEN.y);
   fillRect(b, 13, 15, 4, 1, 0x4a4f57); // neck
   fillRect(b, 0, 16, 30, 6, 0x6b4a2f); // cabinet
   strokeRect(b, 0, 16, 30, 6, K);
@@ -742,6 +742,16 @@ export function tvStand(): Bitmap {
 
 /** Where the screen sits in `tvStand`, and its size. */
 export const TV_SCREEN = { x: 4, y: 2, w: 22, h: 11 } as const;
+/** A TV screen that is off: dark glass with a faint glare in the corner. */
+export function screenOff(): Bitmap {
+  const { w, h } = TV_SCREEN;
+  const b = bitmap(w, h, 0x1c2127);
+  fillRect(b, 0, h - 3, w, 3, 0x161a1f);
+  for (let i = 0; i < 4; i++) setPx(b, 2 + i, 4 - i, 0x3a424c);
+  setPx(b, 2, 2, 0x3a424c);
+  return b;
+}
+
 /** Frames in the game on the TVs: one loop, played at `GAME_FPS`. */
 export const GAME_FRAMES = 16;
 export const GAME_FPS = 8;

@@ -63,6 +63,24 @@ describe('Crowd', () => {
     expect(m?.pose).toBe('type');
   });
 
+  it('counts a spot as in use only once someone has arrived there', () => {
+    const c = new Crowd();
+    c.add('engineer', seat);
+    const idle: AgentInput[] = [{ id: 'engineer', status: 'idle', location: 'desk' }];
+    for (let i = 0; i < 20000 && c.spotOf('engineer') === null; i++) c.step(0.05, idle);
+    const spot = c.spotOf('engineer');
+    expect(spot).not.toBeNull();
+    // Heading there: claimed, but not in use yet.
+    expect(c.look('engineer')?.pose).toBe('walk');
+    expect(c.using(spot ?? '')).toBe(false);
+    for (let i = 0; i < 2000 && c.look('engineer')?.pose === 'walk'; i++) c.step(0.05, idle);
+    expect(c.spotOf('engineer')).toBe(spot);
+    expect(c.using(spot ?? '')).toBe(true);
+    // Called back to work: the spot is free again.
+    c.step(0.05, [{ id: 'engineer', status: 'working', location: 'desk' }]);
+    expect(c.using(spot ?? '')).toBe(false);
+  });
+
   it.each(plans)('never puts two people on one spot, and they chat ($id plan)', (plan) => {
     const c = new Crowd(plan);
     const ids = ['pm', 'architect', 'engineer', 'qa', 'reviewer', 'devops'] as const;

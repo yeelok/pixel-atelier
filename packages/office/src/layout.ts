@@ -175,6 +175,8 @@ export type Furniture = {
   variant?: number;
   /** Stable across floor sizes, for things a stretched plan adds. */
   id?: string;
+  /** A TV's players: the spots it is played or watched from. Its game runs only while one is taken. */
+  players?: string[];
 };
 
 /**
@@ -563,7 +565,7 @@ function featureGroup(kind: Feature, id: string, at: Point, seed: number): Group
       return {
         furniture: [
           { kind: 'rug', at: { x, y: y + 1.6 }, w: 60, h: 28, foot: 0, variant: seed },
-          { kind: 'tv', at, w: 30, h: 22, foot: 6 },
+          { kind: 'tv', at, w: 30, h: 22, foot: 6, players: [`${id}-1`, `${id}-2`] },
           ...[-0.9, 0.9].map((dx, i): Furniture => ({
             kind: 'beanbag',
             at: { x: x + dx, y: y + 1.2 },
@@ -612,7 +614,7 @@ function featureGroup(kind: Feature, id: string, at: Point, seed: number): Group
     case 'tv':
       // A TV on its own, where there's no room for the beanbags: people stand and watch.
       return {
-        furniture: [{ kind: 'tv', at, w: 30, h: 22, foot: 6 }],
+        furniture: [{ kind: 'tv', at, w: 30, h: 22, foot: 6, players: [id] }],
         spots: [standAt(id, x, y + 0.5, 'back', [10, 25])],
         reserve: [{ x: x - 1, y, w: 2, h: 0.9 }],
       };

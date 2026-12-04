@@ -461,6 +461,17 @@ describe('growing the floor', () => {
     expect(kinds('break')).toContain('tv');
     expect(p.furniture.map((f) => f.kind)).toEqual(expect.arrayContaining(['beanbag', 'pingpong']));
   });
+
+  it('gives every TV the spots it is played from', () => {
+    for (const p of [standardAt(41, 16), standardAt(60, 24), PLANS.tall]) {
+      const tvs = p.furniture.filter((f) => f.kind === 'tv');
+      const spots = new Set(p.spots.map((s) => s.id));
+      for (const tv of tvs) {
+        expect(tv.players?.length).toBeGreaterThan(0);
+        for (const id of tv.players ?? []) expect(spots.has(id)).toBe(true);
+      }
+    }
+  });
 });
 
 describe('clock and light', () => {
