@@ -271,16 +271,10 @@ export class OfficeRenderer {
   private readonly confetti: { g: Graphics; vx: number; vy: number; life: number }[] = [];
   private readonly seenCelebrations = new Set<string>();
   private selected: OfficeSelection | null = null;
-  private followId: string | null = null;
   private time = 0;
-  private fitScale = 1;
-  /** The viewer panned or zoomed, so a resize keeps their view instead of refitting. */
-  private moved = false;
-  private drag: { x: number; y: number; wx: number; wy: number } | null = null;
+  /** The office always fits the screen: scrolling or pinching over it zooms nothing, not even the page. */
   private readonly onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    const rect = this.app.canvas.getBoundingClientRect();
-    this.zoomAt(e.clientX - rect.left, e.clientY - rect.top, e.deltaY < 0 ? 1.15 : 1 / 1.15);
   };
 
   private constructor(
@@ -347,32 +341,13 @@ export class OfficeRenderer {
     this.selected = s;
   }
 
-  /** Keep the camera on one agent (office-view.md §4), or null to stop. */
-  follow(id: string | null): void {
-    this.followId = id;
-  }
-
-  /** Quick-jump to a room. */
-  focusZone(id: ZoneId): void {
-    const r = this.plan.zones[id].rect;
-    const c = px({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-    const s = Math.max(this.fitScale * 2, 3);
-    this.moved = true;
-    this.world.scale.set(s);
-    this.world.position.set(
-      this.app.screen.width / 2 - c.x * s,
-      this.app.screen.height / 2 - c.y * s,
-    );
-  }
-
-  fit(): void {
+  /** Show the whole office, centred. The camera never moves otherwise (S4-Q60). */
+  private fit(): void {
     const world = worldOf(this.plan);
     const s = Math.min(this.app.screen.width / world.w, this.app.screen.height / world.h);
     // Half steps keep pixels even on high-density screens; only drop below 2× on small ones.
     // The plan was sized for this zoom, so the floor fills the screen.
     const scale = s >= 2 ? Math.floor(s * 2) / 2 : s;
-    this.fitScale = scale;
-    this.moved = false;
     this.world.scale.set(scale);
     this.world.position.set(
       Math.round((this.app.screen.width - world.w * scale) / 2),
@@ -428,42 +403,18 @@ export class OfficeRenderer {
 
     stage.eventMode = 'static';
     stage.hitArea = this.app.screen;
-    stage.on('pointerdown', (e) => {
-      this.drag = { x: e.global.x, y: e.global.y, wx: this.world.x, wy: this.world.y };
-    });
-    stage.on('pointermove', (e) => {
-      if (!this.drag) return;
-      this.followId = null;
-      this.moved = true;
-      this.world.position.set(
-        this.drag.wx + e.global.x - this.drag.x,
-        this.drag.wy + e.global.y - this.drag.y,
-      );
-    });
-    const end = () => {
-      this.drag = null;
-    };
-    stage.on('pointerup', end);
-    stage.on('pointerupoutside', end);
+    // No swiping or pinching: touches on the floor only tap people and folders.
+    this.app.canvas.style.touchAction = 'none';
     this.app.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.app.renderer.on('resize', () => {
       stage.hitArea = this.app.screen;
       const next = planFor(this.app.screen.width, this.app.screen.height, this.plan);
       if (next !== this.plan) this.relayout(next);
-      else if (!this.moved) this.fit();
+      else this.fit();
     });
     this.app.ticker.add((t) => {
       this.tick(t.deltaMS / 1000);
     });
-  }
-
-  private zoomAt(sx: number, sy: number, k: number): void {
-    this.moved = true;
-    const s = Math.max(this.fitScale * 0.6, Math.min(10, this.world.scale.x * k));
-    const wx = (sx - this.world.x) / this.world.scale.x;
-    const wy = (sy - this.world.y) / this.world.scale.y;
-    this.world.scale.set(s);
-    this.world.position.set(sx - wx * s, sy - wy * s);
   }
 
   /**
@@ -486,7 +437,6 @@ export class OfficeRenderer {
       if (!keep.has(c)) c.destroy({ children: true });
     this.racks.length = 0;
     this.screens.length = 0;
-    this.followId = null;
     this.crowd = this.newCrowd();
     this.drawRoom();
     this.drawFurniture();
@@ -1055,20 +1005,6 @@ export class OfficeRenderer {
         dark,
       });
     }
-    if (this.followId) {
-      const m = this.crowd.look(this.followId);
-      if (m) {
-        const p = px(m.pos);
-        const k = this.world.scale.x;
-        const tx = this.app.screen.width / 2 - p.x * k;
-        const ty = this.app.screen.height / 2 - p.y * k;
-        this.world.position.set(
-          this.world.x + (tx - this.world.x) * 0.1,
-          this.world.y + (ty - this.world.y) * 0.1,
-        );
-      }
-    }
-
     // Folders glide to their slot in the current room; gate folders glow on your desk.
     const perZone: Partial<Record<ZoneId, number>> = {};
     let gateIndex = 0;

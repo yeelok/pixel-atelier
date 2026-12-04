@@ -108,7 +108,7 @@ With Pro, usually **one agent works at a time**, so the office shows that honest
   - buttons: pause / resume / stop / give instruction
 - **Click a folder** → the job's timeline: stages done, time spent, artifacts (spec, ADRs, diff, preview URL).
 - **Click your desk's glowing folder** → opens the gate view (FR-012–FR-015) to approve or reject.
-- **Camera:** pan/zoom a fixed top-down view (no rotation in pixel-art style), a "follow this agent" mode, and quick-jump buttons per zone.
+- **Camera:** fixed and top-down, always showing the whole floor fitted to the screen. There is no pan, zoom, follow mode or room jump; swiping and pinching over the office do nothing (S4-Q60, which replaced the earlier pan/zoom, follow and quick-jump controls).
 - **Time-lapse replay:** replay a finished run at 10× and watch the folder travel through the office. Fun, and good for debugging.
 - **Toggle to a plain 2D list/kanban view** for when you just want facts (accessibility, low-power devices).
 

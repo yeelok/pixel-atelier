@@ -3,8 +3,6 @@
 import type { FactoryEvent, RunDto } from '@pixel-atelier/events';
 import {
   ROLE_LABEL,
-  ZONE_IDS,
-  ZONE_LABEL,
   applyEvent,
   countdown,
   emptyOffice,
@@ -15,7 +13,6 @@ import {
   replaySchedule,
   type OfficeAgent,
   type OfficeState,
-  type ZoneId,
 } from '@pixel-atelier/office';
 import type { OfficeRenderer, OfficeSelection } from '@pixel-atelier/office/renderer';
 import {
@@ -25,7 +22,6 @@ import {
   FolderKanban,
   LayoutList,
   ListChecks,
-  Maximize,
   MessageSquareText,
   Plus,
   Settings as SettingsIcon,
@@ -131,7 +127,6 @@ export function OfficeView() {
   const [office, setOffice] = useState<OfficeState>(emptyOffice);
   const [sound, setSound] = useState(false);
   const [selected, setSelected] = useState<OfficeSelection | null>(null);
-  const [follow, setFollow] = useState<string>('');
   const [replay, setReplay] = useState<{ runId: string; cancel: () => void } | null>(null);
   const replaying = useRef(false);
   const lastArrivals = useRef(0);
@@ -177,10 +172,6 @@ export function OfficeView() {
       return !s;
     });
   }, []);
-  const fit = useCallback(() => {
-    setFollow('');
-    renderer.current?.fit();
-  }, []);
 
   // One-key shortcuts, as in a game HUD. Ignored while typing or with modifiers.
   useEffect(() => {
@@ -198,13 +189,12 @@ export function OfficeView() {
         e.preventDefault();
         togglePanel(hit[0] as PanelId);
       } else if (e.key === 'm') toggleSound();
-      else if (e.key === 'f') fit();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [openRunId, panel, togglePanel, toggleSound, fit]);
+  }, [openRunId, panel, togglePanel, toggleSound]);
 
   const startReplay = useCallback(
     async (runId: string) => {
@@ -253,7 +243,6 @@ export function OfficeView() {
           <OfficeCanvas
             office={office}
             selected={selected}
-            follow={follow}
             handle={renderer}
             onSelect={setSelected}
             onAgentGone={(id) => {
@@ -261,12 +250,7 @@ export function OfficeView() {
             }}
           />
           <Toolbar
-            office={office}
             runs={runs}
-            follow={follow}
-            onFollow={setFollow}
-            onZone={(z) => renderer.current?.focusZone(z)}
-            onFit={fit}
             replaying={replay !== null}
             onReplay={(id) => void startReplay(id)}
             onStopReplay={stopReplay}
@@ -301,8 +285,7 @@ export function OfficeView() {
                 onNewRun={(id) => {
                   setParams({ panel: 'new', project: id });
                 }}
-                onFollow={(id) => {
-                  setFollow(id);
+                onPickAgent={(id) => {
                   setSelected({ kind: 'agent', id });
                 }}
               />
@@ -332,14 +315,12 @@ export function OfficeView() {
 function OfficeCanvas({
   office,
   selected,
-  follow,
   handle,
   onSelect,
   onAgentGone,
 }: {
   office: OfficeState;
   selected: OfficeSelection | null;
-  follow: string;
   handle: React.RefObject<OfficeRenderer | null>;
   onSelect: (s: OfficeSelection) => void;
   onAgentGone: (id: string) => void;
@@ -390,9 +371,6 @@ function OfficeCanvas({
   useEffect(() => {
     handle.current?.select(selected);
   }, [selected, ready, handle]);
-  useEffect(() => {
-    handle.current?.follow(follow || null);
-  }, [follow, ready, handle]);
 
   const agents = Object.values(office.agents);
   const busy = agents.filter((a) => a.status === 'working' || a.status === 'thinking');
@@ -402,7 +380,7 @@ function OfficeCanvas({
     <>
       <div
         ref={host}
-        className="absolute inset-0 overflow-hidden bg-[#2b2a33]"
+        className="absolute inset-0 touch-none overflow-hidden overscroll-none bg-[#2b2a33] select-none"
         data-testid="office-canvas"
       >
         {!ready && (
@@ -426,24 +404,14 @@ function OfficeCanvas({
 const HUD_SELECT =
   'h-7 max-w-40 rounded border border-black/60 bg-[#1d1c24]/90 px-1.5 font-mono text-xs text-[#e9e6dc]';
 
-/** Camera and replay controls, floating over the top-left of the floor. */
+/** Replay controls, floating over the top-left of the floor. The camera itself never moves. */
 function Toolbar({
-  office,
   runs,
-  follow,
-  onFollow,
-  onZone,
-  onFit,
   replaying,
   onReplay,
   onStopReplay,
 }: {
-  office: OfficeState;
   runs: RunDto[];
-  follow: string;
-  onFollow: (id: string) => void;
-  onZone: (z: ZoneId) => void;
-  onFit: () => void;
   replaying: boolean;
   onReplay: (runId: string) => void;
   onStopReplay: () => void;
@@ -451,46 +419,6 @@ function Toolbar({
   const finished = runs.filter((r) => r.stage === 'done');
   return (
     <div className="pointer-events-none absolute top-2 left-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1.5">
-      <select
-        aria-label="Jump to a room"
-        className={cn(HUD_SELECT, 'pointer-events-auto w-24 sm:w-auto')}
-        value=""
-        onChange={(e) => {
-          if (e.target.value) onZone(e.target.value as ZoneId);
-        }}
-      >
-        <option value="">Room…</option>
-        {ZONE_IDS.map((id) => (
-          <option key={id} value={id}>
-            {ZONE_LABEL[id]}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="Follow an agent"
-        className={cn(HUD_SELECT, 'pointer-events-auto w-24 sm:w-auto')}
-        value={follow}
-        onChange={(e) => {
-          onFollow(e.target.value);
-        }}
-      >
-        <option value="">Follow…</option>
-        {Object.values(office.agents).map((a) => (
-          <option key={a.id} value={a.id}>
-            Follow {agentName(a)}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        className={cn(HUD_SELECT, 'pointer-events-auto inline-flex items-center gap-1')}
-        onClick={onFit}
-        title="Fit the office (F)"
-        aria-label="Fit the office"
-      >
-        <Maximize size={12} aria-hidden />
-        <span className="hidden sm:inline">Fit</span>
-      </button>
       {replaying ? (
         <span className="pointer-events-auto flex items-center gap-1.5">
           <Badge tone="gate">Replaying at 10×</Badge>
@@ -708,14 +636,14 @@ function PanelBody({
   office,
   projectId,
   onNewRun,
-  onFollow,
+  onPickAgent,
 }: {
   panel: PanelId;
   office: OfficeState;
   /** The project to change, when the New run panel was opened from Projects. */
   projectId: string | null;
   onNewRun: (projectId: string) => void;
-  onFollow: (id: string) => void;
+  onPickAgent: (id: string) => void;
 }) {
   switch (panel) {
     case 'new':
@@ -727,7 +655,7 @@ function PanelBody({
     case 'inbox':
       return <Inbox />;
     case 'team':
-      return <TeamPanel office={office} onFollow={onFollow} />;
+      return <TeamPanel office={office} onPickAgent={onPickAgent} />;
     case 'log':
       return <LogPanel />;
     case 'settings':
@@ -737,7 +665,13 @@ function PanelBody({
   }
 }
 
-function TeamPanel({ office, onFollow }: { office: OfficeState; onFollow: (id: string) => void }) {
+function TeamPanel({
+  office,
+  onPickAgent,
+}: {
+  office: OfficeState;
+  onPickAgent: (id: string) => void;
+}) {
   const agents = Object.values(office.agents);
   return (
     <Card>
@@ -755,9 +689,9 @@ function TeamPanel({ office, onFollow }: { office: OfficeState; onFollow: (id: s
                 type="button"
                 className="flex w-full gap-3 px-4 py-2 text-left hover:bg-muted/60"
                 onClick={() => {
-                  onFollow(a.id);
+                  onPickAgent(a.id);
                 }}
-                title="Follow on the floor"
+                title="Show on the floor"
               >
                 <span className="w-32 shrink-0 font-medium">{agentName(a)}</span>
                 <span className="w-16 shrink-0 text-xs text-fg-muted">
@@ -837,16 +771,12 @@ function HelpPanel() {
             <span>Sound on or off</span>
           </li>
           <li className="contents">
-            <kbd className="text-fg-muted">F</kbd>
-            <span>Fit the office to the screen</span>
-          </li>
-          <li className="contents">
             <kbd className="text-fg-muted">Esc</kbd>
             <span>Close the panel or run</span>
           </li>
         </ul>
         <p className="text-xs text-fg-muted">
-          Drag to pan, scroll to zoom, click people and folders. Prefer plain lists?{' '}
+          The office always fits the screen: click people and folders. Prefer plain lists?{' '}
           <Link href="/dashboard" className="text-accent hover:underline">
             Open the list view
           </Link>

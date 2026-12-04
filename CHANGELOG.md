@@ -56,6 +56,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Orchestrator config from env (`*_FILE` secrets), composition root, `main.ts`, PGlite dev database, fake agents that build a demo app (2026-12-03).
 - `@pixel-atelier/events`: REST contracts and new event types; event ids are now monotonic ULIDs (2026-12-03).
 
+### Changed
+- Office: the camera is fixed and always shows the whole floor. The Room, Follow and Fit controls and the F key are gone, and dragging, swiping, scrolling and pinching no longer pan or zoom it. The Team panel selects a person instead of following them (S4-Q60, 2026-12-04).
+
 ### Fixed
 - Phones: the office's room and follow menus are narrower ("Room…", "Follow…", an icon for Fit) so they no longer cover the Shipped sign, and the gate option reads "When it matters" so it is not cut off (2026-12-04).
 - A run page answered "internal error": the local database (PGlite) had seven unreadable documents after restarts overlapped with an orchestrator stuck shutting down (an open live-update stream kept the server from closing). The orchestrator now closes live streams on shutdown, exits after 15 s if shutdown hangs, holds a lock on its PGlite folder (a second process waits, then refuses), and logs every request that fails with a 500. The Apps panel is merged into Projects, and an app's status now means its address answers (S4-Q59, 2026-12-04).
