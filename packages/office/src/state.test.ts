@@ -58,6 +58,7 @@ const run = (stage: RunDto['stage'], extra: Partial<RunDto> = {}): RunDto => ({
   branch: null,
   previewUrl: null,
   prUrl: null,
+  clearedAt: null,
   usage: { costUsd: 0, durationMs: 0, turns: 0, inputTokens: 0, outputTokens: 0 },
   createdAt: '2026-12-03T00:00:00.000Z',
   updatedAt: '2026-12-03T00:00:00.000Z',

@@ -121,6 +121,34 @@ describe('REST API', () => {
     ).toHaveLength(0);
   });
 
+  it('clears the inbox, and clears finished runs from the list without deleting them', async () => {
+    const { h, app } = await setup();
+    const going = await h.engine.createRun({
+      title: 'Still going',
+      kind: 'greenfield',
+      input: 'x',
+    });
+    const done = await h.engine.createRun({ title: 'Finished', kind: 'greenfield', input: 'x' });
+    await h.settle();
+    await h.store.updateRun(done.id, { stage: 'done' });
+
+    const del = await app.inject({ method: 'DELETE', url: '/api/notifications' });
+    expect(del.statusCode).toBe(204);
+    expect((await app.inject({ url: '/api/notifications' })).json<unknown[]>()).toHaveLength(0);
+
+    const res = await app.inject({ method: 'POST', url: '/api/runs/clear' });
+    expect(res.json()).toEqual({ cleared: 1 });
+    const runs = (await app.inject({ url: '/api/runs' })).json<
+      { id: string; clearedAt: string | null }[]
+    >();
+    expect(runs.find((r) => r.id === done.id)?.clearedAt).toEqual(expect.any(String));
+    expect(runs.find((r) => r.id === going.id)?.clearedAt).toBeNull();
+    expect((await app.inject({ url: `/api/runs/${done.id}` })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/api/runs/clear' })).json()).toEqual({
+      cleared: 0,
+    });
+  });
+
   it('adds projects, refusing a repository that is already a project', async () => {
     const { app } = await setup();
     const add = (payload: object) => app.inject({ method: 'POST', url: '/api/projects', payload });
@@ -267,6 +295,17 @@ describe('REST API', () => {
 });
 
 describe('SSE event stream', () => {
+  it('closes promptly while a live stream is open', async () => {
+    const { app } = await setup();
+    const address = await app.listen({ port: 0, host: '127.0.0.1' });
+    const res = await fetch(`${address}/api/events`);
+    expect(res.status).toBe(200);
+    const started = Date.now();
+    await app.close();
+    expect(Date.now() - started).toBeLessThan(2000);
+    await res.body?.cancel().catch(() => undefined);
+  });
+
   it('replays after Last-Event-ID, then streams live events', async () => {
     const { h, app } = await setup();
     const first = await h.engine.createRun({ title: 'One', kind: 'greenfield', input: 'x' });

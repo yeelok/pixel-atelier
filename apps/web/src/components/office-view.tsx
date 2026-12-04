@@ -19,7 +19,6 @@ import {
 } from '@pixel-atelier/office';
 import type { OfficeRenderer, OfficeSelection } from '@pixel-atelier/office/renderer';
 import {
-  AppWindow,
   Bell,
   CircleHelp,
   ExternalLink,
@@ -44,7 +43,7 @@ import { cn } from '@/lib/cn';
 import { describeEvent } from '@/lib/describe';
 import { STAGE_LABEL, formatCost, isGate, stageTone } from '@/lib/stages';
 
-import { Deployments, Inbox, NewRunForm, Projects, RunList } from './dashboard';
+import { Inbox, NewRunForm, Projects, RunList } from './dashboard';
 import { useFactory } from './factory-context';
 import { OpenRunProvider, RunLink } from './run-link';
 import { Settings } from './settings';
@@ -93,7 +92,6 @@ const PANELS = {
   new: { key: 'n', label: 'New run', icon: Plus },
   runs: { key: 'r', label: 'Runs', icon: ListChecks },
   inbox: { key: 'i', label: 'Inbox', icon: Bell },
-  apps: { key: 'a', label: 'Apps', icon: AppWindow },
   projects: { key: 'p', label: 'Projects', icon: FolderKanban },
   team: { key: 't', label: 'Team', icon: Users },
   settings: { key: 's', label: 'Settings', icon: SettingsIcon },
@@ -127,7 +125,7 @@ export function OfficeView() {
   const factory = useFactory();
   const params = useSearchParams();
   const panelParam = params.get('panel');
-  const panel = isPanel(panelParam) ? panelParam : null;
+  const panel = isPanel(panelParam) ? panelParam : panelParam === 'apps' ? 'projects' : null;
   const openRunId = params.get('run');
 
   const [office, setOffice] = useState<OfficeState>(emptyOffice);
@@ -556,7 +554,6 @@ function BottomBar({
   const gates = runs.filter((r) => isGate(r.stage));
   const unread = notifications.filter((n) => !n.read).length;
   const active = runs.filter((r) => r.stage !== 'done' && r.stage !== 'failed').length;
-  const apps = office.shipped.length;
   const latest = useMemo(() => {
     for (let i = recent.length - 1; i >= 0; i--) {
       const e = recent[i];
@@ -567,7 +564,7 @@ function BottomBar({
   }, [recent]);
   const breakLeft = office.usage.limitHit ? countdown(office.usage.resetsAt, now) : null;
 
-  const badge: Partial<Record<PanelId, number>> = { runs: active, inbox: unread, apps };
+  const badge: Partial<Record<PanelId, number>> = { runs: active, inbox: unread };
 
   return (
     <footer
@@ -727,8 +724,6 @@ function PanelBody({
       return <RunList />;
     case 'inbox':
       return <Inbox />;
-    case 'apps':
-      return <Deployments />;
     case 'team':
       return <TeamPanel office={office} onFollow={onFollow} />;
     case 'log':

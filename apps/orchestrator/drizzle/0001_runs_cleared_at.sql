@@ -1,0 +1,1 @@
+ALTER TABLE "runs" ADD COLUMN "cleared_at" timestamp with time zone;

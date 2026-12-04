@@ -44,7 +44,9 @@ APIs/backends, then CLI tools, then mobile (FR-010/FR-011).
 | FR-027 | **Gates ask only when it matters**: under the default policy a gate approves itself unless its agent says the owner should decide, or a factory rule applies (a big spec, plan or change, high risk, a criterion not checked automatically, or a gate the owner already sent back). The owner sees why when asked. Each gate can be set to "always ask" (ADR-0007) | Must | S4-Q57 | Confirmed |
 | FR-028 | **QA evidence**: QA plans browser and HTTP checks for every acceptance criterion; the factory runs them and keeps the steps (input), responses (output) and screenshots. The release gate and the finished run's report show this evidence first; code is reviewed by the AI reviewer and shown to the owner only on request (ADR-0007) | Must | S4-Q57 | Confirmed |
 | FR-029 | **Coding rule: no comments** in generated apps' code (on by default, a setting). Agents are told; the review stage finds added comments and sends the work back with file and line | Must | S4-Q57 | Confirmed |
-| FR-030 | **Relaunch a deployed app**: the dashboard shows whether each deployed app answers right now and can start it again from its deployed commit on the same address; a failed relaunch shows the reason and the app's logs. When the factory starts, it relaunches deployed apps that are not running | Must | S4-Q58 | Confirmed |
+| FR-030 | **Relaunch a deployed app**: the Projects panel shows, for each deployed project, whether each deployed app answers right now and can start it again from its deployed commit on the same address; a failed relaunch shows the reason and the app's logs. When the factory starts, it relaunches deployed apps that are not running | Must | S4-Q58, S4-Q59 | Confirmed |
+| FR-031 | **Clear finished runs** from the Runs list: done and failed runs are hidden, not deleted, and stay reachable with "Show cleared" | Should | S4-Q59 | Confirmed |
+| FR-032 | **Clear the inbox**: one button deletes every message (gates still show in the status bar and on their runs) | Should | S4-Q59 | Confirmed |
 
 ## 3. Non-functional requirements
 | ID | Category | Requirement | Source | Status |

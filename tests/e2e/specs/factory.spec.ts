@@ -102,12 +102,12 @@ test('a run goes from idea to deployed app through all three gates', async ({ pa
     '2 of 2 shown working on the live app',
   );
 
-  // Close the drawer; the Apps panel lists the deployed app, and it serves the page.
+  // Close the drawer; the Projects panel shows the deployed app, and it serves the page.
   await drawer.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(drawer).toBeHidden();
-  await page.getByRole('button', { name: /^Apps/ }).click();
+  await page.getByRole('button', { name: 'Projects' }).click();
   const app = page
-    .getByTestId('panel-apps')
+    .getByTestId('panel-projects')
     .getByRole('link', { name: /^http:\/\/127\.0\.0\.1:422\d\d/ });
   await expect(app).toBeVisible();
   const appUrl = await app.getAttribute('href');
@@ -239,6 +239,23 @@ test('a routine run passes its gates on its own and reports with evidence', asyn
       { timeout: 60_000 },
     )
     .toBe(true);
+});
+
+test('finished runs and inbox messages can be cleared', async ({ page }) => {
+  await page.goto('/?panel=runs');
+  const runsPanel = page.getByTestId('panel-runs');
+  const rows = runsPanel.getByTestId('run-row');
+  await expect(rows.first()).toBeVisible();
+  await runsPanel.getByRole('button', { name: 'Clear finished' }).click();
+  await expect(runsPanel.getByRole('button', { name: /^Show cleared \(\d+\)$/ })).toBeVisible();
+  await expect(rows.filter({ hasText: 'Done' })).toHaveCount(0);
+  await runsPanel.getByRole('button', { name: /^Show cleared/ }).click();
+  await expect(rows.filter({ hasText: 'Done' }).first()).toBeVisible();
+
+  await page.goto('/?panel=inbox');
+  const inbox = page.getByTestId('panel-inbox');
+  await inbox.getByRole('button', { name: 'Clear all' }).click();
+  await expect(inbox.getByText('Nothing needs you right now.')).toBeVisible();
 });
 
 test('the dashboard fits a phone screen', async ({ page }) => {

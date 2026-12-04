@@ -102,19 +102,9 @@ export class DeployService {
   /** Whether the project's deployed app answers its health path right now. */
   async status(projectId: string): Promise<AppStatusDto> {
     const { project, deployment } = await this.current(projectId);
-    const manifest = await this.readManifest(project).catch(() => null);
-    const name = appName(project.slug);
-    const up =
-      (await this.deps.containers.isRunning(name)) &&
-      (await this.deps.containers.probe(
-        name,
-        manifest?.port ?? deployment.port,
-        deployment.port,
-        manifest?.healthPath ?? '/',
-      ));
     return {
       url: deployment.url,
-      up,
+      up: await this.answers(project, deployment),
       relaunching: this.relaunching.has(projectId),
       error: this.lastError.get(projectId) ?? null,
     };
@@ -167,13 +157,24 @@ export class DeployService {
     const live = (await this.deps.store.listDeployments()).filter((d) => d.status === 'running');
     for (const d of live) {
       const project = await this.deps.store.getProject(d.projectId);
-      if (!project || (await this.deps.containers.isRunning(appName(project.slug)))) continue;
+      if (!project || (await this.answers(project, d))) continue;
       const result = await this.relaunch(project.id);
       log(result.ok ? 'relaunched app' : 'could not relaunch app', {
         project: project.slug,
         ...(result.ok ? { url: result.url } : { reason: result.reason.slice(0, 500) }),
       });
     }
+  }
+
+  /** Probe the app's own address, whoever started it (e.g. a process left by a crash). */
+  private async answers(project: ProjectRow, deployment: DeploymentRow): Promise<boolean> {
+    const manifest = await this.readManifest(project).catch(() => null);
+    return this.deps.containers.probe(
+      appName(project.slug),
+      manifest?.port ?? deployment.port,
+      deployment.port,
+      manifest?.healthPath ?? '/',
+    );
   }
 
   private async current(

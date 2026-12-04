@@ -89,6 +89,8 @@ export const RunDto = z.object({
   /** The run's pull request, once one is open (GitHub projects). */
   prUrl: z.string().nullable().default(null),
   usage: RunUsage,
+  /** Set when the owner cleared the finished run from the Runs list. */
+  clearedAt: z.iso.datetime().nullable().default(null),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

@@ -287,6 +287,14 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     projects,
     apps: deployer,
     evidenceDir,
+    onError: (err, url) => {
+      const cause = err instanceof Error && err.cause instanceof Error ? err.cause.message : null;
+      log('error', 'request failed', {
+        url,
+        err: err instanceof Error ? err.message : String(err),
+        ...(cause && { cause }),
+      });
+    },
     extend: (app) => {
       secretRoutes(app, store, secrets);
     },

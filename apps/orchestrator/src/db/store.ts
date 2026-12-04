@@ -13,7 +13,7 @@ import type {
   RunKind,
   Stage,
 } from '@pixel-atelier/events';
-import { and, asc, desc, eq, gt, inArray, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { ulid } from 'ulid';
 
 import type { Db } from './client.js';
@@ -177,6 +177,16 @@ export class Store {
       .where(eq(runs.id, id))
       .returning();
     return must(row);
+  }
+
+  /** Hide every finished run from the Runs list; returns how many were cleared. */
+  async clearFinishedRuns(): Promise<number> {
+    const rows = await this.db
+      .update(runs)
+      .set({ clearedAt: new Date() })
+      .where(and(inArray(runs.stage, FINAL_STAGES), isNull(runs.clearedAt)))
+      .returning({ id: runs.id });
+    return rows.length;
   }
 
   /** Increment the job epoch and return the new value. */
@@ -364,6 +374,10 @@ export class Store {
     return rows.map(notificationDto);
   }
 
+  async clearNotifications(): Promise<void> {
+    await this.db.delete(notifications);
+  }
+
   async markNotificationsRead(ids: string[] | 'all'): Promise<void> {
     const q = this.db.update(notifications).set({ read: true });
     await (ids === 'all' ? q : q.where(inArray(notifications.id, ids)));
@@ -520,6 +534,7 @@ export function runDto(r: RunRow, previewHost: string | null): RunDto {
       inputTokens: r.inputTokens,
       outputTokens: r.outputTokens,
     },
+    clearedAt: r.clearedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
   };

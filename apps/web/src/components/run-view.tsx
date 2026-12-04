@@ -326,7 +326,7 @@ function Report({ run }: { run: RunDetailDto }) {
                 Open the live app <ExternalLink size={12} aria-hidden />
               </a>
             ) : (
-              <span className="text-fg-muted">See Apps</span>
+              <span className="text-fg-muted">See Projects</span>
             )}
           </Fact>
           <Fact label="Tests">

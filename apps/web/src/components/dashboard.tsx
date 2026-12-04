@@ -50,7 +50,6 @@ export function Dashboard() {
           />
           <Inbox />
           <Team />
-          <Deployments />
           <Settings />
         </div>
       </div>
@@ -366,19 +365,6 @@ export function Projects({ onNewRun }: { onNewRun?: (projectId: string) => void 
                   <p className="truncate font-medium">{p.name}</p>
                   <p className="truncate text-xs text-fg-muted">
                     {codeHome(p)} · {own.length} {own.length === 1 ? 'run' : 'runs'}
-                    {live && (
-                      <>
-                        {' · '}
-                        <a
-                          href={live.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-accent hover:underline"
-                        >
-                          live
-                        </a>
-                      </>
-                    )}
                   </p>
                 </div>
                 {onNewRun && (
@@ -404,6 +390,20 @@ export function Projects({ onNewRun }: { onNewRun?: (projectId: string) => void 
                 >
                   <Trash2 size={14} aria-hidden />
                 </Button>
+                {live && (
+                  <div className="w-full space-y-1 rounded-md border border-line px-3 py-2">
+                    <a
+                      href={live.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
+                    >
+                      {live.url}
+                      <ExternalLink size={12} aria-hidden />
+                    </a>
+                    <AppStatus projectId={p.id} name={p.name} />
+                  </div>
+                )}
                 {deleting === p.id && (
                   <DeleteProject
                     project={p}
@@ -486,22 +486,82 @@ function DeleteProject({
 }
 
 export function RunList() {
-  const { runs } = useFactory();
+  const { runs, refresh } = useFactory();
+  const [showCleared, setShowCleared] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cleared = runs.filter((r) => r.clearedAt !== null);
+  const shown = showCleared ? runs : runs.filter((r) => r.clearedAt === null);
+  const finished = shown.filter(
+    (r) => r.clearedAt === null && (r.stage === 'done' || r.stage === 'failed'),
+  );
+
+  const clear = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.clearRuns();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    setBusy(false);
+  };
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Runs</CardTitle>
-        <span className="text-xs text-fg-muted">{runs.length}</span>
+        <span className="text-xs text-fg-muted">{shown.length}</span>
+        <div className="ml-auto flex items-center gap-1">
+          {cleared.length > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={showCleared}
+              onClick={() => {
+                setShowCleared((v) => !v);
+              }}
+            >
+              {showCleared ? 'Hide cleared' : `Show cleared (${String(cleared.length)})`}
+            </Button>
+          )}
+          {finished.length > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              title="Hide done and failed runs from this list. They are kept, with their reports."
+              onClick={() => {
+                void clear();
+              }}
+            >
+              Clear finished
+            </Button>
+          )}
+        </div>
       </CardHeader>
-      {runs.length === 0 ? (
-        <Empty>No runs yet. Describe an app above to start one.</Empty>
+      {error && (
+        <div className="px-4 pt-2">
+          <ErrorText error={error} />
+        </div>
+      )}
+      {shown.length === 0 ? (
+        <Empty>
+          {runs.length === 0
+            ? 'No runs yet. Describe an app above to start one.'
+            : 'No runs in progress. Finished runs are cleared.'}
+        </Empty>
       ) : (
         <ul className="divide-y divide-line">
-          {runs.map((r) => (
+          {shown.map((r) => (
             <li key={r.id}>
               <RunLink
                 id={r.id}
-                className="flex w-full items-center gap-3 px-4 py-3 hover:bg-muted/60"
+                className={cn(
+                  'flex w-full items-center gap-3 px-4 py-3 hover:bg-muted/60',
+                  r.clearedAt && 'opacity-60',
+                )}
                 data-testid="run-row"
               >
                 <div className="min-w-0 flex-1">
@@ -529,21 +589,39 @@ export function Inbox() {
     await api.markRead('all');
     await refresh();
   };
+  const clearAll = async () => {
+    await api.clearNotifications();
+    await refresh();
+  };
   return (
     <Card id="inbox">
       <CardHeader>
         <CardTitle>Inbox</CardTitle>
-        {unread.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              void markAll();
-            }}
-          >
-            Mark all read
-          </Button>
-        )}
+        <div className="ml-auto flex items-center gap-1">
+          {unread.length > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                void markAll();
+              }}
+            >
+              Mark all read
+            </Button>
+          )}
+          {notifications.length > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              title="Remove every message from the inbox"
+              onClick={() => {
+                void clearAll();
+              }}
+            >
+              Clear all
+            </Button>
+          )}
+        </div>
       </CardHeader>
       {notifications.length === 0 ? (
         <Empty>Nothing needs you right now.</Empty>
@@ -629,47 +707,6 @@ export function Team() {
           </li>
         ))}
       </ul>
-    </Card>
-  );
-}
-
-export function Deployments() {
-  const { deployments, projects } = useFactory();
-  const live = deployments.filter((d) => d.status === 'running');
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Deployed apps</CardTitle>
-      </CardHeader>
-      {live.length === 0 ? (
-        <Empty>Nothing deployed yet.</Empty>
-      ) : (
-        <ul className="divide-y divide-line">
-          {live.map((d) => {
-            const name = projects.find((p) => p.id === d.projectId)?.name ?? 'App';
-            return (
-              <li key={d.id} className="space-y-1.5 px-4 py-2.5 text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-medium">{name}</span>
-                  <a
-                    href={d.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 truncate text-accent hover:underline"
-                  >
-                    {d.url}
-                    <ExternalLink size={12} aria-hidden />
-                  </a>
-                  <RunLink id={d.runId} className="ml-auto text-xs text-fg-muted hover:underline">
-                    run
-                  </RunLink>
-                </div>
-                <AppStatus projectId={d.projectId} name={name} />
-              </li>
-            );
-          })}
-        </ul>
-      )}
     </Card>
   );
 }

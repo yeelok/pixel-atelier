@@ -57,6 +57,8 @@ export const runs = pgTable(
     outputTokens: integer('output_tokens').notNull().default(0),
     /** Watchdog: last time the run made progress (new commit or changed test results). */
     lastProgressAt: ts('last_progress_at').notNull().defaultNow(),
+    /** When the owner cleared the finished run from the Runs list (it is kept, just hidden). */
+    clearedAt: ts('cleared_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },

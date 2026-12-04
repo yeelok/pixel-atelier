@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 ### Added
+- Runs panel: "Clear finished" hides done and failed runs (kept, with "Show cleared"; `POST /api/runs/clear`, `runs.cleared_at`). Inbox: "Clear all" (`DELETE /api/notifications`). FR-031, FR-032 (S4-Q59, 2026-12-04).
 - Initial project scaffold and documentation structure (2026-12-02).
 - Requirements discovery rounds 1–5: FR-001–FR-020, NFR-001–NFR-008 (2026-12-02).
 - Research note on Claude subscription auth; ADR-0002 on auth and agent runtime, accepted (2026-12-03).
@@ -56,6 +57,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - `@pixel-atelier/events`: REST contracts and new event types; event ids are now monotonic ULIDs (2026-12-03).
 
 ### Fixed
+- A run page answered "internal error": the local database (PGlite) had seven unreadable documents after restarts overlapped with an orchestrator stuck shutting down (an open live-update stream kept the server from closing). The orchestrator now closes live streams on shutdown, exits after 15 s if shutdown hangs, holds a lock on its PGlite folder (a second process waits, then refuses), and logs every request that fails with a 500. The Apps panel is merged into Projects, and an app's status now means its address answers (S4-Q59, 2026-12-04).
 - Deployed apps that stopped (on a Mac running apps as local processes, every orchestrator restart stops them) were still shown as live. The Deployed apps panel now says whether each app answers and has a Relaunch button; the factory also relaunches stopped apps when it starts. `GET /api/projects/:id/app`, `POST /api/projects/:id/app/relaunch`. FR-030 (S4-Q58, 2026-12-04).
 - Claude token: the factory reads `claude_oauth_token` again before every agent run, so a new `claude setup-token` token works on Resume without restarting the factory. A missing file still stops startup; an empty or unreadable one pauses the run with a plain message (2026-12-04).
 - Deploy: merging the run's pull request no longer pauses when GitHub answers "Base branch was modified" (seen on the "Hello page" run, 2026-12-03 18:30). The merge fetches the pull request again and retries up to three more times with a short backoff. If GitHub reports a merge conflict, the factory merges the latest default branch into the run branch in its own mirror, pushes it and tries once more. When the same lines changed on both sides, the run pauses with the pull request link and asks you to resolve and merge it on GitHub. Resume then deploys the merged code instead of opening a new pull request (2026-12-04).

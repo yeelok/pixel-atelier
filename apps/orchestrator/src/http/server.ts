@@ -58,6 +58,8 @@ export type ServerDeps = {
   apps?: Pick<DeployService, 'status' | 'relaunch'>;
   /** Where QA screenshots are kept, one folder per run. */
   evidenceDir?: string;
+  /** Called with every unexpected error a request hits (answered with a 500). */
+  onError?: (err: unknown, url: string) => void;
   /** Extra routes (secrets, deployments actions) registered by later services. */
   extend?: (app: FastifyInstance) => void;
   logger?: boolean;
@@ -68,10 +70,15 @@ export type ServerDeps = {
 const IdParams = z.object({ id: z.string().min(1) });
 
 export function buildServer(deps: ServerDeps): FastifyInstance {
-  const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 1_000_000 });
+  const app = Fastify({
+    logger: deps.logger ?? false,
+    bodyLimit: 1_000_000,
+    // Live streams (SSE) never end by themselves; without this, close() waits for them forever.
+    forceCloseConnections: true,
+  });
   const { store, engine } = deps;
 
-  app.setErrorHandler((err, _req, reply) => {
+  app.setErrorHandler((err, req, reply) => {
     if (err instanceof ZodError) {
       return reply.status(400).send({ error: 'invalid request', details: err.issues });
     }
@@ -81,6 +88,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status < 500) return reply.status(status).send({ error: (err as Error).message });
     app.log.error(err);
+    deps.onError?.(err, req.url);
     return reply.status(500).send({ error: 'internal error' });
   });
 
@@ -239,6 +247,8 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     return runDto(await engine.resume(id), deps.publicHost);
   });
 
+  app.post('/api/runs/clear', async () => ({ cleared: await store.clearFinishedRuns() }));
+
   app.post('/api/runs/:id/stop', async (req) => {
     const { id } = IdParams.parse(req.params);
     return runDto(await engine.stop(id), deps.publicHost);
@@ -249,6 +259,11 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.get('/api/notifications', async (req) => {
     const q = z.object({ unread: z.enum(['1', 'true']).optional() }).parse(req.query);
     return store.listNotifications({ unreadOnly: q.unread !== undefined });
+  });
+
+  app.delete('/api/notifications', async (_req, reply) => {
+    await store.clearNotifications();
+    return reply.status(204).send();
   });
 
   app.post('/api/notifications/read', async (req) => {
