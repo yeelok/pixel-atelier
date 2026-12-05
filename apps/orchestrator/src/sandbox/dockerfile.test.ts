@@ -263,14 +263,14 @@ describe('DockerfileContainers with compose.yaml', () => {
     expect(broken.calls).toHaveLength(2);
   });
 
-  it("keeps a deployed app's volumes and removes a preview's", async () => {
+  it('removes a compose app with its volumes', async () => {
     const docker = fakeDocker();
     const c = new DockerfileContainers(docker.run);
-    await c.remove('pa-app-shop', { keepData: true });
+    await c.remove('pa-app-shop');
     await c.remove('pa-preview-01abc');
     const downs = docker.calls.filter((call) => call.args[0] === 'compose');
     expect(downs.map((call) => call.args)).toEqual([
-      composeDown('pa-app-shop'),
+      composeDown('pa-app-shop', '--volumes'),
       composeDown('pa-preview-01abc', '--volumes'),
     ]);
     // By project name alone, away from any compose file in the orchestrator's folder.
@@ -348,7 +348,7 @@ describe.runIf(process.env.PA_DOCKER_TESTS === '1')('compose apps with Docker', 
       });
     });
 
-  it("runs an app with a database, publishes only its port, and keeps a live app's data", async () => {
+  it('runs an app with a database, publishes only its port, and keeps data across deploys', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'pa-compose-'));
     const name = `pa-test-compose-${String(process.pid)}`;
     const hostPort = 41_800 + (process.pid % 90);
@@ -419,14 +419,25 @@ describe.runIf(process.env.PA_DOCKER_TESTS === '1')('compose apps with Docker', 
       expect(await c.isRunning(name)).toBe(false);
       expect(await docker(['volume', 'ls', '--quiet', '--filter', `name=${name}_dbdata`])).toBe('');
 
-      // A deployed app's volumes stay, across a redeploy and its removal.
+      // A deployed app keeps its data across a redeploy, and loses it when removed.
       await start(true);
-      await c.start({ ...spec, name, dir, hostPort, env, restart: true });
+      const redis = async (...cmd: string[]) => {
+        const id = await docker([
+          'ps',
+          '--quiet',
+          '--filter',
+          `label=com.docker.compose.project=${name}`,
+          '--filter',
+          'label=com.docker.compose.service=db',
+        ]);
+        return docker(['exec', id, 'redis-cli', ...cmd]);
+      };
+      expect(await redis('SET', 'visits', '7')).toBe('OK');
+      await start(true);
       expect(await c.isRunning(name)).toBe(true);
-      await c.remove(name, { keepData: true });
-      expect(await docker(['volume', 'ls', '--quiet', '--filter', `name=${name}_dbdata`])).toBe(
-        `${name}_dbdata`,
-      );
+      expect(await redis('GET', 'visits')).toBe('7');
+      await c.remove(name);
+      expect(await docker(['volume', 'ls', '--quiet', '--filter', `name=${name}_dbdata`])).toBe('');
     } finally {
       await c.remove(name);
       await docker(['volume', 'rm', '--force', `${name}_dbdata`]);

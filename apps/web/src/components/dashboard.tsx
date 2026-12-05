@@ -461,7 +461,7 @@ function DeleteProject({
       ) : (
         <p>
           Delete <strong>{project.name}</strong> from the factory? Its runs, history, previews and
-          evidence are removed and its live app stops.
+          evidence are removed, and its live app stops and loses its data.
           {project.repoUrl ? ' The repository on GitHub is kept.' : ''}
         </p>
       )}

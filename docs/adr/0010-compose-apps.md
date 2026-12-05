@@ -57,9 +57,10 @@ How the factory changes the app's compose file:
 - Start: `config`, then `build` (the running app is left alone if this fails), then the old
   container of that name goes, then `up --detach --remove-orphans`. Images the build replaced
   are pruned.
-- Remove: `docker compose --project-name <name> down --remove-orphans --rmi local`, with
-  `--volumes` for a preview and without it for a deployed app (also when its project is
-  deleted). It runs from a neutral folder by project name alone, so a compose file in the
+- Remove: `docker compose --project-name <name> down --remove-orphans --rmi local --volumes`,
+  for a preview leaving the release gate and for a deployed app when its project is deleted
+  (S4-Q67). A redeploy never removes anything, so a deployed app keeps its data across
+  deploys. It runs from a neutral folder by project name alone, so a compose file in the
   orchestrator's folder is never picked up.
 - Because the serving container has the container name, `isRunning`, `probe` and `list` work
   unchanged. `logs` sees the compose project label on that container and returns every
@@ -72,9 +73,8 @@ How the factory changes the app's compose file:
 
 - Apps can bring a database or cache. The preview and the live app each get their own copy of
   every service, network and volume.
-- Deleting a project stops its app but keeps its data volumes (`pa-app-<project>_<volume>`),
-  as the dashboard only promises the app stops. They have to be removed by hand
-  (`docker volume rm`), and a new project with the same slug would find them.
+- Deleting a project deletes its live app's data for good; the dashboard says so before it
+  asks. A new project with the same slug starts empty.
 - A service that depends on host networking or a fixed container name won't behave as written.
 - Needs Compose 2.24.4 or newer for `!override` and `!reset`; checked with Compose 5.1 on Docker
   29.4. `SANDBOX=docker` (ADR-0005) and local processes still run only the manifest's start

@@ -21,11 +21,8 @@ export type ContainerSpec = {
 export interface ContainerManager {
   readonly kind: 'docker' | 'dockerfile' | 'local' | 'fake';
   start(spec: ContainerSpec): Promise<void>;
-  /**
-   * Stop and remove; no error if missing. `keepData` keeps the app's data volumes (a deployed
-   * compose app's database); otherwise they go too.
-   */
-  remove(name: string, opts?: { keepData?: boolean }): Promise<void>;
+  /** Stop and remove, with the app's data volumes; no error if missing. */
+  remove(name: string): Promise<void>;
   isRunning(name: string): Promise<boolean>;
   /** One HTTP health probe of the app from inside its own network namespace. */
   probe(name: string, containerPort: number, hostPort: number, path: string): Promise<boolean>;

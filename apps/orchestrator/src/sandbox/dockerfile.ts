@@ -190,9 +190,13 @@ export class DockerfileContainers implements ContainerManager {
     );
   }
 
-  /** The containers and images: a preview's image is never run again. */
-  async remove(name: string, opts: { keepData?: boolean } = {}): Promise<void> {
-    await this.composeDown(name, { keepData: opts.keepData ?? false });
+  /**
+   * The containers, images and a compose app's volumes: a preview is never run again, and a
+   * deployed app is removed only with its project. Redeploys keep the volumes, as `start`
+   * never removes them.
+   */
+  async remove(name: string): Promise<void> {
+    await this.composeDown(name, { keepData: false });
     await this.docker(['rm', '--force', name]);
     await this.docker(['image', 'rm', '--force', imageName(name)]);
   }

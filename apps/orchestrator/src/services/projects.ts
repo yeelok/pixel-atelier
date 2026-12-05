@@ -36,8 +36,8 @@ export class ProjectService {
         `Stop its ${active.length === 1 ? 'run' : 'runs'} first: ${active.map((r) => r.title).join(', ')}`,
       );
     }
-    // The live app stops; a compose app's data volumes stay (ADR-0010).
-    await containers.remove(appName(project.slug), { keepData: true });
+    // With its data: a compose app's volumes go too (ADR-0010).
+    await containers.remove(appName(project.slug));
     const runIds = await store.deleteProject(id);
     for (const runId of runIds) {
       await containers.remove(previewName(runId));
