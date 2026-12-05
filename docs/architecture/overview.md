@@ -247,7 +247,7 @@ flowchart TB
 - **Networking:** give the VM a DHCP reservation/static IP so `http://<vm-ip>:<port>` URLs stay stable.
 - **VM sizing (suggested):** 8 vCPU (CPU type `host`), 32 GB RAM, 250 GB SSD-backed disk, Docker Engine in the VM (not LXC, so container nesting and isolation stay simple). x86-64, so no multi-arch images are needed.
 - **Updating the factory:** GitHub Actions builds and tests. The VM runs `git pull && pnpm install && pnpm build` and restarts its systemd services ([deploy/README.md](../../deploy/README.md)).
-- **As built (ADR-0009):** the orchestrator and dashboard run on the VM as systemd user services, Postgres in a container, and previews and apps from each app's own `Dockerfile`. The diagram's compose stack is the `SANDBOX=docker` alternative.
+- **As built (ADR-0009):** the orchestrator and dashboard run on the VM as systemd user services, Postgres in a container, and previews and apps from each app's own `Dockerfile`, or its `compose.yaml` (ADR-0010). The diagram's compose stack is the `SANDBOX=docker` alternative.
 
 ---
 

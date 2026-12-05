@@ -20,6 +20,11 @@ export const AppManifest = z.object({
   port: z.int().min(1).max(65535).default(3000),
   /** Path that returns 2xx when the app is healthy. */
   healthPath: z.string().startsWith('/').default('/'),
+  /**
+   * For apps with `compose.yaml`: the service that serves the app, which gets `PORT`, the
+   * settings and the published port. The factory uses "app" when this is left out (ADR-0010).
+   */
+  service: z.string().min(1).optional(),
 });
 export type AppManifest = z.infer<typeof AppManifest>;
 

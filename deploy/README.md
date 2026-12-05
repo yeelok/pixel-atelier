@@ -105,7 +105,13 @@ The factory builds each app from the `Dockerfile` at its repository root. It run
 
 The same image serves the preview at the release gate and the live app. Previews and apps keep running when the factory restarts; a deployed app also comes back after a VM reboot.
 
-Apps made of several containers (for example with a database) need `compose.yaml`, which the factory doesn't run yet.
+An app made of several containers (for example with a database) also has a `compose.yaml` at its root, and the factory runs it with `docker compose` as one project ([ADR-0010](../docs/adr/0010-compose-apps.md)):
+
+- The service named `app` serves the app; set `"service"` in `pixel-atelier.json` if it has another name. Only that service gets `PORT`, the settings and the published port.
+- The factory drops other services' host ports and fixed container names, so a preview and the live app run side by side. Services reach each other by service name.
+- The settings can be used as `${NAME}` in `compose.yaml`, for example to give a database its password.
+- A preview's volumes are removed with it. A live app's volumes stay across deploys, and also when you delete its project: remove them with `docker volume ls --filter name=pa-app-<project>_` and `docker volume rm`.
+- It needs Compose 2.24.4 or newer (Docker's apt packages are).
 
 ## GitHub token
 

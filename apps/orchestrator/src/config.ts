@@ -41,8 +41,8 @@ const Env = z.object({
   SANDBOX: z.enum(['docker', 'host', 'local']).default('docker'),
   /**
    * How previews and deployed apps run outside `SANDBOX=docker`: as processes from the manifest's
-   * start command, or built from the app's own Dockerfile. Default: dockerfile on host, processes
-   * on local.
+   * start command, or built from the app's own Dockerfile (or compose.yaml, ADR-0010). Default:
+   * dockerfile on host, processes on local.
    */
   APPS: z.enum(['processes', 'dockerfile']).optional(),
   RUNNER_IMAGE: z.string().default('pixel-atelier-runner:latest'),

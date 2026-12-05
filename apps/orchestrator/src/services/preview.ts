@@ -58,6 +58,7 @@ export class PreviewService implements LifecycleHook {
         containerPort: o.manifest.port,
         restart: false,
         labels: { 'pixel-atelier.kind': 'preview', 'pixel-atelier.run': o.run.id },
+        ...(o.manifest.service && { service: o.manifest.service }),
       });
     } catch (err) {
       // e.g. the app's Dockerfile does not build: the Engineer gets the output.

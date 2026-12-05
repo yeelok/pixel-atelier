@@ -22,12 +22,13 @@ export type RunContext = {
   feedback: Feedback[];
   /** The owner's coding rules (settings). */
   rules?: { noComments: boolean };
-  /** The factory builds and runs the app from its own Dockerfile (ADR-0009). */
+  /** The factory runs the app from its own Dockerfile or compose.yaml (ADR-0009, ADR-0010). */
   dockerfile?: boolean;
 };
 
 function dockerfileSection(ctx: RunContext, check: boolean): string {
   if (!ctx.dockerfile) return '';
+  const project = `check-${ctx.runId.toLowerCase()}`;
   return `
 
 ## How the factory runs the app
@@ -36,12 +37,30 @@ The factory builds the app from the \`Dockerfile\` at the repository root and ru
 the preview and for the live app, with \`PORT\` set to the manifest's \`port\` and the project's
 settings as environment variables. The image's own command must start the app, listening on
 \`PORT\` on all interfaces (\`0.0.0.0\`) and answering \`healthPath\`. Keep a \`.dockerignore\`
-that leaves out at least \`node_modules\`, \`.git\` and \`.pixel-atelier\`.${
+that leaves out at least \`node_modules\`, \`.git\` and \`.pixel-atelier\`.
+
+If the app needs more than one container (for example a database), also add \`compose.yaml\` at
+the repository root. The factory then runs it with \`docker compose\` as one project, for the
+preview and the live app:
+
+- The service that serves the app is named \`app\` and is built from the \`Dockerfile\`. (If it
+  must have another name, put it in the manifest as \`"service"\`.) Only that service gets
+  \`PORT\` and the settings as environment variables, and only its port is published.
+- Don't publish host ports or set \`container_name\`: the factory publishes the app's port and
+  drops the others, so a preview and the live app run side by side.
+- Services reach each other by service name (e.g. \`postgres://db:5432\`). The settings can
+  also be used as \`\${NAME}\` in \`compose.yaml\`, e.g. to give a database its password.
+- Keep data in named volumes. The live app's volumes are kept across deploys; a preview's are
+  removed with it.${
     check
       ? `
 
 Before you finish, build the image and run it with \`docker build\` and \`docker run\` to check it
-starts and answers, then remove the container and image you made.`
+starts and answers, then remove the container and image you made. With \`compose.yaml\`, run
+\`docker compose --project-name ${project} up --build --detach\` instead and check the app answers
+(it publishes no port: use a throwaway override file that publishes a free one, or
+\`docker compose exec\`), then remove everything with
+\`docker compose --project-name ${project} down --volumes --rmi local\`.`
       : ''
   }`;
 }

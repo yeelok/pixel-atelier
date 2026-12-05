@@ -54,8 +54,8 @@ Option 2, chosen by the owner.
   checks are the guard against an agent misled by something it read. To keep the damage
   small, the deploy guide asks for a factory-only GitHub organization with a token limited to
   it, and for the VM to be kept off the rest of the LAN.
-- Apps must ship a `Dockerfile` that serves on `PORT`. Apps with several containers need
-  `compose.yaml` support, not built yet.
+- Apps must ship a `Dockerfile` that serves on `PORT`. Apps with several containers run
+  from their `compose.yaml` (ADR-0010).
 - Auto mode was tried on a laptop with a `claude` login; whether it ever blocks a normal step,
   and what it adds to usage, will show on the first real runs on the VM. An agent whose
   command is blocked says so in its report.

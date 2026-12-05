@@ -211,6 +211,7 @@ export class DeployService {
         containerPort: o.manifest.port,
         restart: true,
         labels: { 'pixel-atelier.kind': 'app', 'pixel-atelier.project': o.projectId },
+        ...(o.manifest.service && { service: o.manifest.service }),
       });
     } catch (err) {
       return { ok: false, reason: err instanceof Error ? err.message : String(err) };

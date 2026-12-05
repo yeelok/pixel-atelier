@@ -54,6 +54,20 @@ describe('prompts', () => {
     expect(buildPrompt(ctx)).not.toContain('Dockerfile');
   });
 
+  it('tells them how a compose app runs, and how the Engineer checks one', () => {
+    const architect = designPrompt({ ...ctx, dockerfile: true });
+    expect(architect).toContain('`compose.yaml`');
+    expect(architect).toContain('named `app`');
+    expect(architect).toContain('`"service"`');
+    expect(architect).toContain('`${NAME}`');
+    expect(architect).not.toContain('docker compose --project-name');
+    const engineer = buildPrompt({ ...ctx, dockerfile: true });
+    expect(engineer).toContain(
+      'docker compose --project-name check-01jf0000000000000000000000 down --volumes --rmi local',
+    );
+    expect(buildPrompt(ctx)).not.toContain('compose');
+  });
+
   it('adds the no-comments rule only when it is on', () => {
     expect(buildPrompt({ ...ctx, rules: { noComments: true } })).toContain('No comments in code');
     expect(buildPrompt({ ...ctx, rules: { noComments: false } })).not.toContain('No comments');
