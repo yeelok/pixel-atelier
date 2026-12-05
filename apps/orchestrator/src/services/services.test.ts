@@ -125,6 +125,13 @@ describe('loadConfig', () => {
     expect(c.workspacesHostDir).toBe('/tmp/pa/workspaces');
   });
 
+  it('runs apps from their Dockerfile on the factory VM, and as processes on a laptop', () => {
+    expect(loadConfig({ SANDBOX: 'host' }).apps).toBe('dockerfile');
+    expect(loadConfig({ SANDBOX: 'local' }).apps).toBe('processes');
+    expect(loadConfig({ SANDBOX: 'local', APPS: 'dockerfile' }).apps).toBe('dockerfile');
+    expect(() => loadConfig({ APPS: 'compose' })).toThrow();
+  });
+
   it('rejects invalid values', () => {
     expect(() => loadConfig({ RUNTIME: 'openai' })).toThrow();
     expect(() => loadConfig({ CONCURRENCY: '0' })).toThrow();

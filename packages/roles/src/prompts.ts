@@ -22,7 +22,29 @@ export type RunContext = {
   feedback: Feedback[];
   /** The owner's coding rules (settings). */
   rules?: { noComments: boolean };
+  /** The factory builds and runs the app from its own Dockerfile (ADR-0009). */
+  dockerfile?: boolean;
 };
+
+function dockerfileSection(ctx: RunContext, check: boolean): string {
+  if (!ctx.dockerfile) return '';
+  return `
+
+## How the factory runs the app
+
+The factory builds the app from the \`Dockerfile\` at the repository root and runs the image for
+the preview and for the live app, with \`PORT\` set to the manifest's \`port\` and the project's
+settings as environment variables. The image's own command must start the app, listening on
+\`PORT\` on all interfaces (\`0.0.0.0\`) and answering \`healthPath\`. Keep a \`.dockerignore\`
+that leaves out at least \`node_modules\`, \`.git\` and \`.pixel-atelier\`.${
+    check
+      ? `
+
+Before you finish, build the image and run it with \`docker build\` and \`docker run\` to check it
+starts and answers, then remove the container and image you made.`
+      : ''
+  }`;
+}
 
 function rulesSection(ctx: RunContext): string {
   if (!ctx.rules?.noComments) return '';
@@ -119,7 +141,7 @@ The approved spec is in \`${specPath(ctx.runId)}\`. Read it first.
    \`\`\`json
    { "install": "npm ci", "test": "npm test", "build": "npm run build", "start": "npm start", "port": 3000, "healthPath": "/" }
    \`\`\`
-   Make sure a lockfile exists if the install command needs one.${rulesSection(ctx)}${ownerCheckSection(
+   Make sure a lockfile exists if the install command needs one.${dockerfileSection(ctx, false)}${rulesSection(ctx)}${ownerCheckSection(
      [
        'The stack is unusual, or (for an existing app) you change the stack or add a framework.',
        'It adds a database, a data migration that changes or deletes existing data, or an outside service.',
@@ -139,7 +161,7 @@ task list (\`${tasksPath(ctx.runId)}\`).
 
 Implement every task, with automated tests covering every acceptance criterion. Tick tasks off
 in \`${tasksPath(ctx.runId)}\` as you finish them. Then run the install, test and build commands
-from \`${MANIFEST_PATH}\` and keep fixing until all of them pass.${rulesSection(ctx)}${feedbackSection(ctx.feedback)}`;
+from \`${MANIFEST_PATH}\` and keep fixing until all of them pass.${dockerfileSection(ctx, true)}${rulesSection(ctx)}${feedbackSection(ctx.feedback)}`;
 }
 
 export function reviewPrompt(ctx: RunContext & { baseRef: string }): string {

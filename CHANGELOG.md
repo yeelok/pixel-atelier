@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 ### Added
+- Factory VM setup (ADR-0009, S4-Q65, 2026-12-05): `SANDBOX=host` runs agents on the VM in Claude's auto mode, with `docker` and `gh` (the GitHub token as `GH_TOKEN`). Previews and deployed apps are built from each app's own `Dockerfile` (`APPS=dockerfile`) and keep running across factory restarts. `deploy/vm/` has the Postgres compose file, settings template, start script and systemd services; `deploy/README.md` now walks through the VM setup and the GitHub token's permissions.
 - Runs panel: "Clear finished" hides done and failed runs (kept, with "Show cleared"; `POST /api/runs/clear`, `runs.cleared_at`). Inbox: "Clear all" (`DELETE /api/notifications`). FR-031, FR-032 (S4-Q59, 2026-12-04).
 - Initial project scaffold and documentation structure (2026-12-02).
 - Requirements discovery rounds 1–5: FR-001–FR-020, NFR-001–NFR-008 (2026-12-02).

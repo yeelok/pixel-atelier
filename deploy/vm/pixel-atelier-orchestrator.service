@@ -1,0 +1,17 @@
+# systemd user service: copy to ~/.config/systemd/user/ (see deploy/README.md).
+[Unit]
+Description=PixelAtelier orchestrator
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/pixel-atelier/factory.env
+# The claude CLI may be installed in ~/.local/bin.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/pixel-atelier/deploy/vm/run-orchestrator.sh
+Restart=on-failure
+RestartSec=5
+# Give running agents time to stop; apps keep running in Docker.
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

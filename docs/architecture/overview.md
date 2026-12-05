@@ -202,6 +202,8 @@ type FactoryEvent = {
 
 ## 6. Security model
 
+> **The factory VM runs agents on the VM itself** (`SANDBOX=host`, [ADR-0009](../adr/0009-agents-on-the-factory-vm.md)), not in runner containers. There, agents can reach the credentials and Docker, and Claude's auto mode is the guard; the table below describes the isolated `SANDBOX=docker` setup.
+
 | Threat | Mitigation |
 |---|---|
 | Generated or third-party code escaping to the host | Runner containers: non-root user, no Docker socket, no host mounts except their own workspace volume, CPU/memory limits, read-only role files. |
@@ -244,7 +246,8 @@ flowchart TB
   - PixelAtelier's source and all generated app repos are safe on GitHub/Bitbucket
 - **Networking:** give the VM a DHCP reservation/static IP so `http://<vm-ip>:<port>` URLs stay stable.
 - **VM sizing (suggested):** 8 vCPU (CPU type `host`), 32 GB RAM, 250 GB SSD-backed disk, Docker Engine in the VM (not LXC, so container nesting and isolation stay simple). x86-64, so no multi-arch images are needed.
-- **Updating the factory:** GitHub Actions builds and tests. The VM runs `git pull && docker compose up -d --build`, or later pulls images from GHCR.
+- **Updating the factory:** GitHub Actions builds and tests. The VM runs `git pull && pnpm install && pnpm build` and restarts its systemd services ([deploy/README.md](../../deploy/README.md)).
+- **As built (ADR-0009):** the orchestrator and dashboard run on the VM as systemd user services, Postgres in a container, and previews and apps from each app's own `Dockerfile`. The diagram's compose stack is the `SANDBOX=docker` alternative.
 
 ---
 

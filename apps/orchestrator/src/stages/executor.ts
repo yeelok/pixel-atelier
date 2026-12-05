@@ -93,6 +93,8 @@ export type ExecutorDeps = {
   settings: SettingsService;
   /** Runs QA plans in a browser and keeps the screenshots. */
   evidence: EvidenceRunner;
+  /** Previews and deployed apps are built from the app's own Dockerfile (ADR-0009). */
+  appsFromDockerfile?: boolean;
   workspacesDir: string;
   log: (level: 'info' | 'warn' | 'error', msg: string, extra?: Record<string, unknown>) => void;
 };
@@ -389,7 +391,15 @@ export class FactoryExecutor implements StageExecutor {
 
   private async runContext(run: RunRow, feedback: Feedback[]): Promise<RunContext> {
     const { rules } = await this.deps.settings.get();
-    return { runId: run.id, kind: run.kind, title: run.title, input: run.input, feedback, rules };
+    return {
+      runId: run.id,
+      kind: run.kind,
+      title: run.title,
+      input: run.input,
+      feedback,
+      rules,
+      ...(this.deps.appsFromDockerfile && { dockerfile: true }),
+    };
   }
 
   private async criteria(run: RunRow) {

@@ -1,0 +1,15 @@
+# systemd user service: copy to ~/.config/systemd/user/ (see deploy/README.md).
+[Unit]
+Description=PixelAtelier dashboard
+After=pixel-atelier-orchestrator.service
+
+[Service]
+WorkingDirectory=%h/pixel-atelier/apps/web
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=ORCHESTRATOR_URL=http://127.0.0.1:4000
+ExecStart=/usr/bin/env node node_modules/next/dist/bin/next start --port 3000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,71 +1,158 @@
 # deploy
 
-The factory stack for the dedicated VM (NFR-004): Postgres, the orchestrator and the web dashboard. Run containers, previews and deployed apps are started by the orchestrator through the Docker socket, not by compose.
+How to run PixelAtelier on the factory VM (NFR-004): a Debian or Ubuntu VM on Proxmox.
+
+The orchestrator and the dashboard run directly on the VM. Agents are `claude -p` processes on the VM in Claude's **auto** mode, so they can use `docker`, `gh` and the rest of the VM to build and check your apps. Previews and deployed apps are built from **each app's own `Dockerfile`** and run as Docker containers. Postgres runs in a container. ([ADR-0009](../docs/adr/0009-agents-on-the-factory-vm.md))
+
+> **What this means for security.** Agents can use everything on the VM: your Claude login, the GitHub token and SSH key, the factory's database and every app's settings. Docker access also makes them root on the VM. Claude's auto mode is the guard against an agent tricked by something it read. Keep the damage small: give the factory [its own GitHub organization and a token limited to it](#github-token), and keep the VM away from the rest of your network (step 1).
 
 ## One-time VM setup
 
-Run everything below on the VM, as the user that owns `/srv/pixel-atelier` (uid 1000 is assumed throughout).
+Run everything as your own user on the VM (not root), with the repository cloned to `~/pixel-atelier`.
 
-1. **Install Docker** (Engine + compose plugin). Note the docker group id:
+1. **Make the VM.** Suggested: 8 vCPU (CPU type `host`), 32 GB RAM, 250 GB disk, a fixed LAN IP. In the Proxmox firewall for this VM, allow ports `3000` (dashboard) and `41000–41999` (previews and apps) from your LAN only, and block the VM from reaching your other homelab machines if you can. Use the Proxmox firewall rather than `ufw`: Docker's published ports bypass `ufw`.
 
-   ```bash
-   getent group docker | cut -d: -f3
-   ```
+2. **Install the tools.**
+   - Docker Engine with the compose plugin, then add yourself to the docker group and log in again:
 
-2. **Data directory**:
+     ```bash
+     sudo usermod -aG docker "$USER"
+     ```
 
-   ```bash
-   sudo mkdir -p /srv/pixel-atelier/data && sudo chown 1000:1000 /srv/pixel-atelier/data
-   ```
+   - Node.js 24 installed system-wide (for example from NodeSource), so it is in `/usr/bin` or `/usr/local/bin`. Then pnpm:
 
-3. **Runner image**:
+     ```bash
+     sudo corepack enable
+     ```
 
-   ```bash
-   docker build -t pixel-atelier-runner:latest images/factory-runner
-   ```
+   - The Claude Code CLI, as in Anthropic's install guide. Check it runs with `claude --version`.
+   - The GitHub CLI `gh`. It doesn't need a login: the factory gives agents the GitHub token as `GH_TOKEN` (step 5).
+   - Keep services running after you log out:
 
-4. **Config**: copy `deploy/.env.example` to `deploy/.env` and set `POSTGRES_PASSWORD`, `DOCKER_GID`, `PUBLIC_HOST` and `GITHUB_OWNER`.
+     ```bash
+     sudo loginctl enable-linger "$USER"
+     ```
 
-5. **Secrets**: one file per secret in `deploy/secrets/`. The folder is gitignored, and every file must be owned by uid 1000 with mode `600`.
-
-   | File                 | What                                                           | Needed for                         |
-   | -------------------- | -------------------------------------------------------------- | ---------------------------------- |
-   | `claude_oauth_token` | Output of `claude setup-token` (Claude subscription, ADR-0002) | `RUNTIME=cli-subscription`         |
-   | `git_ssh_key`        | Private SSH key the owner added to GitHub (NFR-013)            | Pushing to and cloning from GitHub |
-   | `github_token`       | Fine-grained token: create repos, open and merge PRs (NFR-014) | Creating repos and PR merges       |
-   | `secrets_key`        | 32 random bytes as hex: `openssl rand -hex 32`                 | Per-project app secrets            |
-
-   The factory reads `claude_oauth_token` again before every agent run, so to replace an expired token, overwrite the file and press Resume on the paused run; no restart is needed. The other secrets are read at startup.
-
-   The SSH key, GitHub token and secrets key are optional. Without them the factory keeps work in its local git mirror and merges locally, and project secrets are disabled. Existing-repo (feature) runs need the SSH key.
+3. **Get the code and build it.**
 
    ```bash
-   mkdir -p deploy/secrets && chmod 700 deploy/secrets
-   claude setup-token                      # paste the token into deploy/secrets/claude_oauth_token
-   openssl rand -hex 32 > deploy/secrets/secrets_key
-   chmod 600 deploy/secrets/*
+   git clone git@github.com:<you>/pixel-atelier.git ~/pixel-atelier
+   cd ~/pixel-atelier
+   pnpm install && pnpm build
+   cd apps/orchestrator && npx playwright-core install --with-deps chromium   # QA's browser
    ```
 
-6. **Start**:
+4. **Settings.**
 
    ```bash
-   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
+   mkdir -p ~/.config/pixel-atelier
+   cp ~/pixel-atelier/deploy/vm/factory.env.example ~/.config/pixel-atelier/factory.env
+   chmod 600 ~/.config/pixel-atelier/factory.env
    ```
 
-   The dashboard is then on `http://<PUBLIC_HOST>:3000` (NFR-008: LAN only, no login per the withdrawn NFR-010), and the API on `http://<PUBLIC_HOST>:4000/api/health`. Previews and deployed apps get random ports in `PORT_RANGE` (default 41000–41999) on the same host (NFR-012). Open that range in the VM firewall for the LAN only.
+   Edit it:
+   - Set `POSTGRES_PASSWORD`, and use the same password in `DATABASE_URL`.
+   - Set `PUBLIC_HOST` to the VM's LAN IP.
+   - Set `GITHUB_OWNER`, and set `GITHUB_OWNER_IS_ORG=true` for an organization.
 
-## Security notes
+5. **Secrets.** Put one file per secret in `~/.config/pixel-atelier/secrets/`, each readable only by you:
 
-- Secrets reach the orchestrator only as files ([ADR-0005](../docs/adr/0005-workspace-trust-and-sandbox.md)). The Claude token goes into an agent container's environment for that one run. The SSH key and GitHub token never leave the orchestrator.
-- The orchestrator has the Docker socket, which makes it root-equivalent on the VM. That is why the factory gets a dedicated VM (NFR-004).
-- Run containers drop all capabilities, run as uid 1000 and see only their own workspace.
+   | File                 | What                                                                     | Without it                                       |
+   | -------------------- | ------------------------------------------------------------------------ | ------------------------------------------------ |
+   | `claude_oauth_token` | Output of `claude setup-token`: a long-lived token for your subscription | Agents use your `claude` login on the VM instead |
+   | `github_token`       | Fine-grained GitHub token, see [GitHub token](#github-token)             | Work stays in the factory's own git copy         |
+   | `git_ssh_key`        | Private SSH key whose public half is on GitHub, for pushing and cloning  | Changes to existing GitHub repos can't run       |
+   | `secrets_key`        | 32 random bytes as hex, to encrypt each app's settings                   | Apps can't have settings                         |
 
-## Local development (no VM)
+   ```bash
+   mkdir -p ~/.config/pixel-atelier/secrets && chmod 700 ~/.config/pixel-atelier/secrets
+   cd ~/.config/pixel-atelier/secrets
+   claude setup-token                 # paste the token it prints into claude_oauth_token
+   openssl rand -hex 32 > secrets_key
+   ssh-keygen -t ed25519 -N '' -C pixel-atelier -f git_ssh_key   # add git_ssh_key.pub to GitHub
+   chmod 600 *
+   ```
+
+   The factory reads `claude_oauth_token` again before every agent run, so to replace an expired token, overwrite the file and press Resume on the paused run. The other secrets are read when the factory starts.
+
+6. **Start Postgres.**
+
+   ```bash
+   cd ~/pixel-atelier
+   docker compose -f deploy/vm/compose.yaml --env-file ~/.config/pixel-atelier/factory.env up -d
+   ```
+
+7. **Start the factory.**
+
+   ```bash
+   mkdir -p ~/.config/systemd/user
+   cp ~/pixel-atelier/deploy/vm/pixel-atelier-*.service ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now pixel-atelier-orchestrator pixel-atelier-web
+   ```
+
+   The dashboard is on `http://<PUBLIC_HOST>:3000` (LAN only, no login: NFR-008, NFR-010 withdrawn). Logs:
+
+   ```bash
+   journalctl --user -u pixel-atelier-orchestrator -f
+   ```
+
+8. **Check it works.** Start a small run from the dashboard, for example "A page that says hello". The run should reach Done without an agent saying a command was blocked. If one was, its report (on the agent's desk and in the run's activity) says which command.
+
+## Your apps
+
+The factory builds each app from the `Dockerfile` at its repository root. It runs the image with `PORT` set to the `port` in the app's `pixel-atelier.json`, plus the app's settings as environment variables. The app must listen on `PORT` on all interfaces (`0.0.0.0`) and answer its `healthPath`. The factory's agents are told this, and new apps get a `Dockerfile` and `.dockerignore`.
+
+The same image serves the preview at the release gate and the live app. Previews and apps keep running when the factory restarts; a deployed app also comes back after a VM reboot.
+
+Apps made of several containers (for example with a database) need `compose.yaml`, which the factory doesn't run yet.
+
+## GitHub token
+
+The factory creates a repository for each new app, pushes the work, and opens and merges a pull request for each run. Agents on the VM also get this token as `GH_TOKEN` for `gh`.
+
+Create a **fine-grained personal access token** (GitHub → Settings → Developer settings → Fine-grained tokens):
+
+- **Resource owner:** the account or organization in `GITHUB_OWNER`. A separate organization just for the factory's apps limits what a misled agent could reach. An organization may need to approve the token before it works.
+- **Repository access:** **All repositories**. The factory creates new repositories, and a token limited to selected repositories only covers repositories that already exist. With a factory-only organization, "all" means only the factory's apps.
+- **Repository permissions:**
+
+  | Permission           | Access         | Why                                                                   |
+  | -------------------- | -------------- | --------------------------------------------------------------------- |
+  | Administration       | Read and write | Create a repository for each new app                                  |
+  | Contents             | Read and write | Merge pull requests; push over HTTPS when an agent uses `gh` or `git` |
+  | Pull requests        | Read and write | Open, update and read pull requests                                   |
+  | Metadata             | Read           | Required by GitHub for every token (selected automatically)           |
+  | Workflows (optional) | Read and write | Only if agents push GitHub Actions workflow files over HTTPS          |
+
+- **Expiration:** pick one you will remember, for example 90 days. To replace the token, overwrite `github_token` and restart the orchestrator:
+
+  ```bash
+  systemctl --user restart pixel-atelier-orchestrator
+  ```
+
+If a GitHub call is refused, GitHub's response has an `X-Accepted-GitHub-Permissions` header that names the permission it wanted; the orchestrator's log shows the error. Fine-grained tokens can't act on repositories where you are only an outside collaborator. Details and sources: [research note](../docs/research/2026-12-05-github-token-permissions.md).
+
+The SSH key pushes and clones. Added to your own GitHub account, it reaches every repository you can. To keep it to the factory's apps, add it to a separate GitHub account that is a member of the factory's organization only.
+
+## Updating the factory
 
 ```bash
-pnpm install && pnpm build
-SANDBOX=local RUNTIME=fake pnpm --filter @pixel-atelier/orchestrator start
-pnpm --filter @pixel-atelier/web dev     # http://localhost:3000, proxies /api to :4000
+cd ~/pixel-atelier && git pull && pnpm install && pnpm build
+systemctl --user restart pixel-atelier-orchestrator pixel-atelier-web
 ```
 
-This setup uses file-backed PGlite in `./data` and an in-memory queue, and the scripted fake agents build a small demo app. `SANDBOX=local` gives no isolation, so use it only with the fake runtime or for short trusted experiments.
+Runs that were working pick up where they stopped. Previews and apps keep running.
+
+## Other ways to run it
+
+- **Everything in containers** ([compose.yaml](compose.yaml), `SANDBOX=docker`): the orchestrator, dashboard and Postgres run in compose, and each agent runs in its own locked-down runner container (`images/factory-runner`) without the Docker socket or your credentials. Apps run from their manifest's start command in the runner image, not from their `Dockerfile`. Its settings go in `deploy/.env` (from `deploy/.env.example`) and its secrets in `deploy/secrets/`, with the same file names as above. This is the isolated setup from ADR-0005; the VM uses the setup above instead (ADR-0009).
+- **On a laptop** (`SANDBOX=local`): agents may only run an allow-list of commands, and apps run as plain processes (ADR-0008). For apps from their `Dockerfile` there too, set `APPS=dockerfile`.
+
+  ```bash
+  pnpm install && pnpm build
+  SANDBOX=local RUNTIME=fake pnpm --filter @pixel-atelier/orchestrator start
+  pnpm --filter @pixel-atelier/web dev     # http://localhost:3000, proxies /api to :4000
+  ```
+
+  This uses file-backed PGlite in `./data` and an in-memory queue, and the scripted fake agents build a small demo app.

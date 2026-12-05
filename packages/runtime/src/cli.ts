@@ -29,9 +29,10 @@ export type CliRuntimeOptions = {
   binary?: string;
   /**
    * `bypassPermissions` is only safe inside an isolated runner container (non-root, no host
-   * mounts). Local development should use `acceptEdits`.
+   * mounts). `auto` lets Claude's own checks decide (the factory VM, ADR-0009). A laptop uses
+   * `acceptEdits` with an allow-list of commands (ADR-0008).
    */
-  permissionMode: 'bypassPermissions' | 'acceptEdits';
+  permissionMode: 'bypassPermissions' | 'auto' | 'acceptEdits';
   defaultModel?: string;
   defaultMaxTurns?: number;
   /** Extra environment passed to the CLI (never secrets other than the auth above). */

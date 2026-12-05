@@ -95,6 +95,12 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
           'test.mjs',
           `import { createServer } from 'node:http';\nimport { mkdirSync, writeFileSync } from 'node:fs';\nimport { handler } from './server.mjs';\n\nconst srv = createServer(handler).listen(0);\nawait new Promise((r) => srv.once('listening', r));\nconst base = \`http://127.0.0.1:\${srv.address().port}\`;\nlet passed = 0, failed = 0;\nconst check = (ok, name) => { ok ? passed++ : failed++; console.log(ok ? 'ok' : 'FAIL', name); };\nconst home = await fetch(base + '/');\ncheck(home.status === 200 && (await home.text()).includes('Hello from PixelAtelier'), 'AC-1 greeting');\nconst health = await fetch(base + '/health');\ncheck((await health.json()).ok === true, 'AC-2 health');\nsrv.close();\nmkdirSync('.pixel-atelier', { recursive: true });\nwriteFileSync('.pixel-atelier/test-results.json', JSON.stringify({ numPassedTests: passed, numFailedTests: failed, numPendingTests: 0, numTodoTests: 0 }));\nprocess.exit(failed ? 1 : 0);\n`,
         );
+        // Used when the factory runs apps from their Dockerfile (ADR-0009).
+        await write(
+          'Dockerfile',
+          'FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nCMD ["node", "server.mjs"]\n',
+        );
+        await write('.dockerignore', 'node_modules\n.git\n.pixel-atelier\n');
         emit({ type: 'tool_use', tool: 'Bash', summary: 'Running tests…' });
         await pause();
         break;

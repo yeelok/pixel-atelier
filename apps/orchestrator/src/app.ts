@@ -23,6 +23,7 @@ import { buildServer } from './http/server.js';
 import { NotFoundError, PipelineEngine } from './pipeline/engine.js';
 import type { ContainerManager } from './sandbox/containers.js';
 import { DockerContainers, DockerLauncher, type DockerSandboxOptions } from './sandbox/docker.js';
+import { DockerfileContainers } from './sandbox/dockerfile.js';
 import { LocalContainers } from './sandbox/local.js';
 import { PgBossQueue } from './scheduler/pgboss-queue.js';
 import { InMemoryQueue, type JobQueue } from './scheduler/queue.js';
@@ -119,7 +120,9 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     } else {
       log(
         'warn',
-        'SANDBOX=local: agents and apps run unisolated on this machine (development only)',
+        config.sandbox === 'host'
+          ? 'SANDBOX=host: agents run on this machine in auto mode and can use everything on it'
+          : 'SANDBOX=local: agents and apps run unisolated on this machine (development only)',
       );
       sandbox ??= new LocalLauncher([
         'PATH',
@@ -132,8 +135,12 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
         ...config.localInheritEnv,
       ]);
       if (!containers) {
-        localContainers = new LocalContainers();
-        containers = localContainers;
+        if (config.apps === 'dockerfile') {
+          containers = new DockerfileContainers();
+        } else {
+          localContainers = new LocalContainers();
+          containers = localContainers;
+        }
       }
     }
   }
@@ -144,7 +151,9 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     if (config.runtime === 'fake') {
       runtime = new FakeRuntime(fakeAgentScript({ delayMs: config.fakeAgentDelayMs }));
     } else {
-      const permissionMode = config.sandbox === 'docker' ? 'bypassPermissions' : 'acceptEdits';
+      const permissionMode = (
+        { docker: 'bypassPermissions', host: 'auto', local: 'acceptEdits' } as const
+      )[config.sandbox];
       const auth =
         config.runtime === 'api-key'
           ? {
@@ -153,10 +162,10 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
             }
           : {
               mode: 'cli-subscription' as const,
-              // Local development may rely on the developer's own `claude login`.
+              // On this machine (laptop or factory VM) agents may use its own `claude login`.
               oauthToken: config.oauthTokenFile
                 ? secretFileReader(config.oauthTokenFile)
-                : config.sandbox === 'local'
+                : config.sandbox !== 'docker'
                   ? null
                   : readSecretFile(requireFile(null, 'CLAUDE_OAUTH_TOKEN_FILE')),
             };
@@ -181,7 +190,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     store,
     config.portRange,
     overrides.checkPortFree ??
-      (config.sandbox === 'local' ? undefined : () => Promise.resolve(true)),
+      (config.sandbox === 'docker' ? () => Promise.resolve(true) : undefined),
   );
   const git = new GitService({
     reposDir: join(config.dataDir, 'repos'),
@@ -256,6 +265,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     secrets,
     settings,
     evidence,
+    appsFromDockerfile: containers.kind === 'dockerfile',
     workspacesDir: config.workspacesDir,
     log,
   });

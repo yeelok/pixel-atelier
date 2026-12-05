@@ -48,16 +48,25 @@ export class PreviewService implements LifecycleHook {
     const port = await ports.acquire(`preview:${o.run.id}`);
     // Install and build already ran in verification; the workspace has node_modules.
     const command = [o.manifest.build, o.manifest.start].filter(Boolean).join(' && ');
-    await containers.start({
-      name,
-      dir: o.workspaceDir,
-      command,
-      env: { NODE_ENV: 'production', ...o.env },
-      hostPort: port,
-      containerPort: o.manifest.port,
-      restart: false,
-      labels: { 'pixel-atelier.kind': 'preview', 'pixel-atelier.run': o.run.id },
-    });
+    try {
+      await containers.start({
+        name,
+        dir: o.workspaceDir,
+        command,
+        env: { NODE_ENV: 'production', ...o.env },
+        hostPort: port,
+        containerPort: o.manifest.port,
+        restart: false,
+        labels: { 'pixel-atelier.kind': 'preview', 'pixel-atelier.run': o.run.id },
+      });
+    } catch (err) {
+      // e.g. the app's Dockerfile does not build: the Engineer gets the output.
+      await this.stop(o.run.id);
+      return {
+        ok: false,
+        reason: `Preview failed to start.\n\n${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
     const health = await waitHealthy(
       containers,
       { name, containerPort: o.manifest.port, hostPort: port, path: o.manifest.healthPath },

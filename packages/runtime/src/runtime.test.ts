@@ -210,7 +210,7 @@ describe('CliRuntime', () => {
   });
 
   it('lets agents run the allowed commands where the CLI would otherwise ask', () => {
-    const make = (permissionMode: 'acceptEdits' | 'bypassPermissions') =>
+    const make = (permissionMode: 'acceptEdits' | 'auto' | 'bypassPermissions') =>
       new CliRuntime({
         launcher: new FakeLauncher(),
         auth: { mode: 'cli-subscription', oauthToken: 'tok' },
@@ -224,8 +224,13 @@ describe('CliRuntime', () => {
       'Bash(npm test *)',
     ]);
     expect(make('acceptEdits').buildArgs(request)).not.toContain('--allowedTools');
-    // Inside a runner container nothing asks, so there is nothing to allow.
+    // Inside a runner container nothing asks, and in auto mode Claude's own checks decide.
     expect(make('bypassPermissions').buildArgs(withCommands)).not.toContain('--allowedTools');
+    const auto = make('auto').buildArgs(withCommands);
+    expect(
+      auto.slice(auto.indexOf('--permission-mode'), auto.indexOf('--permission-mode') + 2),
+    ).toEqual(['--permission-mode', 'auto']);
+    expect(auto).not.toContain('--allowedTools');
   });
 
   it('turns an unreadable token into an AuthPolicyError', () => {

@@ -5,6 +5,7 @@ import {
   GATE_CHECK_PATH,
   QA_PLAN_PATH,
   buildPrompt,
+  designPrompt,
   getRole,
   parseAcceptanceCriteria,
   parseManifest,
@@ -41,6 +42,16 @@ describe('prompts', () => {
     const p = specPrompt(ctx);
     expect(p).toContain(GATE_CHECK_PATH);
     expect(p).toContain('"askOwner"');
+  });
+
+  it('tells the Architect and Engineer about the Dockerfile only when the factory uses it', () => {
+    const engineer = buildPrompt({ ...ctx, dockerfile: true });
+    expect(engineer).toContain('`Dockerfile` at the repository root');
+    expect(engineer).toContain('`docker build` and `docker run`');
+    const architect = designPrompt({ ...ctx, dockerfile: true });
+    expect(architect).toContain('`.dockerignore`');
+    expect(architect).not.toContain('docker run');
+    expect(buildPrompt(ctx)).not.toContain('Dockerfile');
   });
 
   it('adds the no-comments rule only when it is on', () => {

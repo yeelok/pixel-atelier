@@ -17,7 +17,7 @@ export type ContainerSpec = {
 };
 
 export interface ContainerManager {
-  readonly kind: 'docker' | 'local' | 'fake';
+  readonly kind: 'docker' | 'dockerfile' | 'local' | 'fake';
   start(spec: ContainerSpec): Promise<void>;
   /** Stop and remove; no error if missing. */
   remove(name: string): Promise<void>;

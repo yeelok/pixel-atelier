@@ -33,8 +33,18 @@ const Env = z.object({
   AGENT_TIMEOUT_MIN: z.coerce.number().int().positive().default(120),
   FAKE_AGENT_DELAY_MS: z.coerce.number().int().nonnegative().default(400),
 
-  /** docker (production) or local (development only: no isolation). */
-  SANDBOX: z.enum(['docker', 'local']).default('docker'),
+  /**
+   * Where agents run (ADR-0009). docker: each in a runner container. host: on this machine in
+   * Claude's auto mode (the factory VM). local: on this machine, limited to an allow-list of
+   * commands (development on a laptop, ADR-0008).
+   */
+  SANDBOX: z.enum(['docker', 'host', 'local']).default('docker'),
+  /**
+   * How previews and deployed apps run outside `SANDBOX=docker`: as processes from the manifest's
+   * start command, or built from the app's own Dockerfile. Default: dockerfile on host, processes
+   * on local.
+   */
+  APPS: z.enum(['processes', 'dockerfile']).optional(),
   RUNNER_IMAGE: z.string().default('pixel-atelier-runner:latest'),
   RUNNER_USER: z.string().default('1000:1000'),
   RUNNER_MEMORY_MB: z.coerce.number().int().positive().default(4096),
@@ -95,6 +105,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     agentTimeoutMs: e.AGENT_TIMEOUT_MIN * 60_000,
     fakeAgentDelayMs: e.FAKE_AGENT_DELAY_MS,
     sandbox: e.SANDBOX,
+    apps: e.APPS ?? (e.SANDBOX === 'local' ? 'processes' : 'dockerfile'),
     runnerImage: e.RUNNER_IMAGE,
     runnerUser: e.RUNNER_USER,
     runnerMemoryBytes: e.RUNNER_MEMORY_MB * 1024 * 1024,
