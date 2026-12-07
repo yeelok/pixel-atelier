@@ -1,4 +1,5 @@
 import type {
+  AnswerQuestionsRequest,
   CreateRunRequest,
   Gate,
   GateDecisionRequest,
@@ -7,7 +8,12 @@ import type {
   Stage,
   WorkStage,
 } from '@pixel-atelier/events';
-import { GateCheck, GateDecisionRequest as GateDecisionSchema } from '@pixel-atelier/events';
+import {
+  AnswerQuestionsRequest as AnswersSchema,
+  GateCheck,
+  GateDecisionRequest as GateDecisionSchema,
+  checkAnswers,
+} from '@pixel-atelier/events';
 import { transition } from 'xstate';
 
 import type { ProjectRow, RunRow, Store } from '../db/store.js';
@@ -23,11 +29,14 @@ import {
   type RunMachineContext,
   type RunMachineEvent,
 } from './machine.js';
+import { BadAnswersError, loadRounds, saveRounds } from './questions.js';
 
 /** What a stage attempt produced. */
 export type StageOutcome =
   /** Stage finished; move on. */
   | { type: 'done' }
+  /** The PM saved questions for the owner; wait for the answers (FR-033). */
+  | { type: 'ask' }
   /** Review or deploy found problems; go back to build with this feedback. */
   | { type: 'rework'; reason: string }
   /** Transient failure; try the stage again (counted by the watchdog). */
@@ -79,6 +88,7 @@ const GATE_LABEL: Record<Gate, string> = { spec: 'Spec', design: 'Design', relea
 export const gateCheckKey = (runId: string, gate: Gate) => `gate-check:${runId}:${gate}`;
 
 const NOTIFY_TITLE: Partial<Record<Stage, (r: RunRow) => [NotificationKind, string]>> = {
+  questions: (r) => ['gate_ready', `The PM has questions: ${r.title}`],
   gate_spec: (r) => ['gate_ready', `Spec ready for review: ${r.title}`],
   gate_design: (r) => ['gate_ready', `Design ready for review: ${r.title}`],
   gate_release: (r) => ['gate_ready', `Release ready for review: ${r.title}`],
@@ -186,6 +196,31 @@ export class PipelineEngine {
           ? { type: 'APPROVE' }
           : { type: 'REJECT', ...(req.comment !== undefined && { comment: req.comment }) },
       );
+    });
+  }
+
+  /** The owner's answers to the PM's open questions; the PM then writes the spec (FR-033). */
+  async answerQuestions(runId: string, input: AnswerQuestionsRequest): Promise<RunRow> {
+    const req = AnswersSchema.parse(input);
+    return this.withLock(runId, async () => {
+      const run = await this.mustRun(runId);
+      if (run.stage !== 'questions') {
+        throw new InvalidTransitionError('run is not waiting for answers');
+      }
+      const rounds = await loadRounds(this.deps.store, runId);
+      const open = rounds.at(-1);
+      if (!open || open.answers) throw new InvalidTransitionError('no open questions');
+      const problem = checkAnswers(open.questions, req.answers);
+      if (problem) throw new BadAnswersError(problem);
+      open.answers = req.answers.filter((a) => open.questions.some((q) => q.id === a.id));
+      open.answeredAt = this.now().toISOString();
+      await saveRounds(this.deps.store, runId, rounds);
+      await this.deps.bus.emit(
+        'questions.answered',
+        { round: open.round },
+        { runId, projectId: run.projectId },
+      );
+      return this.applyLocked(runId, { type: 'ANSWER' });
     });
   }
 
@@ -423,6 +458,10 @@ export class PipelineEngine {
       case 'done':
         await watchdog.clearFailures(run.id);
         await this.send(run.id, { type: 'STAGE_DONE' });
+        return;
+      case 'ask':
+        await watchdog.clearFailures(run.id);
+        await this.send(run.id, { type: 'ASK' });
         return;
       case 'rework':
         await this.send(run.id, { type: 'REWORK', reason: outcome.reason });

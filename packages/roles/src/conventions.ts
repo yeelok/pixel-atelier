@@ -18,6 +18,12 @@ export const TEST_REPORT_PATH = `${SCRATCH_DIR}/test-results.json`;
 export const REVIEW_PATH = `${SCRATCH_DIR}/review.json`;
 /** Browser and HTTP checks for each acceptance criterion. Written by QA, run by the factory. */
 export const QA_PLAN_PATH = `${SCRATCH_DIR}/qa-plan.json`;
+/**
+ * The PM's questions for the owner (FR-033, ADR-0011). Written instead of the spec when the PM
+ * needs answers first; pictures for them go in QUESTIONS_DIR.
+ */
+export const QUESTIONS_PATH = `${SCRATCH_DIR}/questions.json`;
+export const QUESTIONS_DIR = `${SCRATCH_DIR}/questions`;
 /** Whether the owner needs to look at this stage's work: `{ "askOwner": bool, "reasons": [] }`. */
 export const GATE_CHECK_PATH = `${SCRATCH_DIR}/gate-check.json`;
 /** Istanbul json-summary, if the project measures coverage. */

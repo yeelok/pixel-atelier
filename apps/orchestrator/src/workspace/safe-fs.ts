@@ -14,6 +14,16 @@ export async function readWorkspaceFile(
   relPath: string,
   maxBytes = 2_000_000,
 ): Promise<string | null> {
+  const bytes = await readWorkspaceBytes(workspaceDir, relPath, maxBytes);
+  return bytes ? bytes.toString('utf8') : null;
+}
+
+/** Like readWorkspaceFile, for binary files such as images. */
+export async function readWorkspaceBytes(
+  workspaceDir: string,
+  relPath: string,
+  maxBytes = 2_000_000,
+): Promise<Buffer | null> {
   if (isAbsolute(relPath) || relPath.split(/[\\/]/).includes('..')) return null;
   const root = await realpath(workspaceDir);
   const full = join(root, relPath);
@@ -33,7 +43,7 @@ export async function readWorkspaceFile(
   if (!handle) return null;
   try {
     const buf = await handle.readFile();
-    return buf.subarray(0, maxBytes).toString('utf8');
+    return buf.subarray(0, maxBytes);
   } finally {
     await handle.close();
   }

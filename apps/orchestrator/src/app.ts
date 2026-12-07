@@ -233,6 +233,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
   });
   const settings = new SettingsService(store);
   const evidenceDir = join(config.dataDir, 'evidence');
+  const questionsDir = join(config.dataDir, 'questions');
   const evidence = overrides.evidence ?? new PlaywrightEvidence(evidenceDir);
   const projects = new ProjectService({
     store,
@@ -242,6 +243,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     workspacesDir: config.workspacesDir,
     appsDir: config.appsDir,
     evidenceDir,
+    questionsDir,
   });
   const agents = new AgentInvoker({
     runtime,
@@ -266,6 +268,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     settings,
     evidence,
     appsFromDockerfile: containers.kind === 'dockerfile',
+    questionsDir,
     workspacesDir: config.workspacesDir,
     log,
   });
@@ -297,6 +300,7 @@ export async function createFactory(config: Config, log: Logger, overrides: Fact
     projects,
     apps: deployer,
     evidenceDir,
+    questionsDir,
     onError: (err, url) => {
       const cause = err instanceof Error && err.cause instanceof Error ? err.cause.message : null;
       log('error', 'request failed', {

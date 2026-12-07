@@ -1,4 +1,4 @@
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type {
@@ -16,6 +16,8 @@ import {
   GATE_CHECK_PATH,
   MANIFEST_PATH,
   QA_PLAN_PATH,
+  QUESTIONS_DIR,
+  QUESTIONS_PATH,
   REVIEW_PATH,
   buildPrompt,
   designPath,
@@ -29,7 +31,13 @@ import {
   type Feedback,
   type RunContext,
 } from '@pixel-atelier/roles';
-import { GateCheck } from '@pixel-atelier/events';
+import {
+  GateCheck,
+  QuestionsFile,
+  type Question,
+  type QuestionRound,
+  type QuestionVisual,
+} from '@pixel-atelier/events';
 import { AuthPolicyError, type AgentResult, type Launcher } from '@pixel-atelier/runtime';
 import { z } from 'zod';
 
@@ -49,7 +57,8 @@ import type { SecretsService } from '../services/secrets.js';
 import type { SettingsService } from '../services/settings.js';
 import type { Watchdog } from '../watchdog/watchdog.js';
 import type { GitService } from '../workspace/git.js';
-import { readWorkspaceFile } from '../workspace/safe-fs.js';
+import { loadRounds, saveRounds } from '../pipeline/questions.js';
+import { readWorkspaceBytes, readWorkspaceFile } from '../workspace/safe-fs.js';
 import type { AgentInvoker } from './agents.js';
 import { agentCommands } from './agent-commands.js';
 import { findComments, type FoundComment } from './comments.js';
@@ -93,6 +102,8 @@ export type ExecutorDeps = {
   settings: SettingsService;
   /** Runs QA plans in a browser and keeps the screenshots. */
   evidence: EvidenceRunner;
+  /** Where the PM's pictures for its questions are kept, one folder per run (FR-033). */
+  questionsDir?: string;
   /** Previews and deployed apps are built from the app's own Dockerfile (ADR-0009). */
   appsFromDockerfile?: boolean;
   workspacesDir: string;
@@ -126,6 +137,9 @@ const MODEL_STAGE: Partial<Record<AgentRole, ModelStage>> = {
 const MAX_CRITERIA = 12;
 const MAX_TASKS = 20;
 const MAX_CHANGED_LINES = 1500;
+/** Rounds of questions the PM may ask before it must write the spec (FR-033). */
+const MAX_QUESTION_ROUNDS = 3;
+const MAX_VISUAL_BYTES = 1_000_000;
 
 /**
  * Does the real work of each pipeline stage: prepares the workspace, runs the role's agent,
@@ -160,14 +174,28 @@ export class FactoryExecutor implements StageExecutor {
     const { run, project } = ctx;
     const ws = await this.workspace(run, project);
     const feedback = await this.gateFeedback(run, 'spec');
+    const rounds = await loadRounds(this.deps.store, run.id);
+    // A new app always starts with questions; after that the PM asks only when it must.
+    const ask =
+      rounds.length >= MAX_QUESTION_ROUNDS
+        ? 'no'
+        : rounds.length === 0 && run.kind === 'greenfield'
+          ? 'must'
+          : 'may';
     await this.clear(ws, GATE_CHECK_PATH);
+    await this.clear(ws, QUESTIONS_PATH);
+    await rm(join(ws, QUESTIONS_DIR), { recursive: true, force: true });
     await this.agent(
       ctx,
       'pm',
-      'Writing the spec',
-      specPrompt(await this.runContext(run, feedback)),
+      rounds.length === 0 ? 'Writing the spec' : 'Writing the spec from your answers',
+      specPrompt({ ...(await this.runContext(run, feedback)), questions: { rounds, ask } }),
       ws,
     );
+    if (ask !== 'no') {
+      const raw = await readWorkspaceFile(ws, QUESTIONS_PATH);
+      if (raw !== null) return this.askOwner(run, ws, raw, rounds);
+    }
     const head = await this.commit(ctx, ws, `docs: spec for ${run.title}`);
     const spec = await this.deps.git.show(project.id, head, specPath(run.id));
     if (!spec?.trim()) throw retry(`The PM did not write ${specPath(run.id)}`);
@@ -181,6 +209,63 @@ export class FactoryExecutor implements StageExecutor {
       criteria.length > MAX_CRITERIA && `Big scope: ${String(criteria.length)} acceptance criteria`,
     ]);
     return { type: 'done' };
+  }
+
+  /** Keep the PM's questions and pictures for the owner; the run waits for the answers. */
+  private async askOwner(
+    run: RunRow,
+    ws: string,
+    raw: string,
+    rounds: QuestionRound[],
+  ): Promise<StageOutcome> {
+    const parsed = QuestionsFile.safeParse(safeJson(raw));
+    if (!parsed.success) {
+      throw retry(`${QUESTIONS_PATH} is not valid:\n${z.prettifyError(parsed.error)}`);
+    }
+    const round = rounds.length + 1;
+    const questions: Question[] = [];
+    for (const q of parsed.data.questions) {
+      const visual = q.visual && (await this.keepVisual(run, ws, round, q.visual));
+      const kept: Question = { ...q };
+      if (visual) kept.visual = visual;
+      else delete kept.visual;
+      questions.push(kept);
+    }
+    rounds.push({
+      round,
+      intro: parsed.data.intro,
+      questions,
+      askedAt: new Date().toISOString(),
+      answers: null,
+      answeredAt: null,
+    });
+    await saveRounds(this.deps.store, run.id, rounds);
+    await this.deps.bus.emit('questions.asked', { round, count: questions.length }, this.ctx(run));
+    await this.deps.watchdog.progress(run.id);
+    return { type: 'ask' };
+  }
+
+  /** Copy one picture out of the workspace; a missing or oversized one is left out. */
+  private async keepVisual(
+    run: RunRow,
+    ws: string,
+    round: number,
+    visual: QuestionVisual,
+  ): Promise<QuestionVisual | null> {
+    const dir = this.deps.questionsDir;
+    if (!dir) return null;
+    const bytes = await readWorkspaceBytes(ws, `${QUESTIONS_DIR}/${visual.file}`, MAX_VISUAL_BYTES);
+    if (!bytes) {
+      this.deps.log('warn', 'question picture missing or too large', {
+        runId: run.id,
+        file: visual.file,
+      });
+      return null;
+    }
+    const file = `r${String(round)}-${visual.file}`;
+    await mkdir(join(dir, run.id), { recursive: true });
+    await writeFile(join(dir, run.id, file), bytes);
+    return { ...visual, file };
   }
 
   private async design(ctx: StageContext): Promise<StageOutcome> {

@@ -45,6 +45,8 @@ You are the Product Manager. You turn a rough idea or ticket into a clear, testa
   \`- [ ] AC-1: <observable behaviour>\`. Number them AC-1, AC-2, ... Each must be checkable
   against the running app or its tests, with no vague words like "fast" or "nice".
 - Keep scope tight: list what is out of scope.
+- The owner finds long text hard to read. Write short, plain sentences and keep every section
+  brief. Prefer a list to a paragraph.
 - Do not write application code.`,
   },
   architect: {

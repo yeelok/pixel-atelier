@@ -1,9 +1,11 @@
-import type { RunKind } from '@pixel-atelier/events';
+import type { QuestionRound, RunKind } from '@pixel-atelier/events';
 
 import {
   GATE_CHECK_PATH,
   MANIFEST_PATH,
   QA_PLAN_PATH,
+  QUESTIONS_DIR,
+  QUESTIONS_PATH,
   REVIEW_PATH,
   designPath,
   specPath,
@@ -24,6 +26,11 @@ export type RunContext = {
   rules?: { noComments: boolean };
   /** The factory runs the app from its own Dockerfile or compose.yaml (ADR-0009, ADR-0010). */
   dockerfile?: boolean;
+  /**
+   * The PM's questions to the owner (FR-033): rounds answered so far, and whether the PM must,
+   * may, or may no longer ask before writing the spec.
+   */
+  questions?: { rounds: QuestionRound[]; ask: 'must' | 'may' | 'no' };
 };
 
 function dockerfileSection(ctx: RunContext, check: boolean): string {
@@ -115,25 +122,123 @@ function header(ctx: RunContext): string {
 
 export function specPrompt(ctx: RunContext): string {
   const path = specPath(ctx.runId);
-  return `${header(ctx)}
+  const q = ctx.questions ?? { rounds: [], ask: 'no' as const };
+  const answered = q.rounds.some((r) => r.answers);
+  const from = answered ? ' After each, name the answer it comes from, e.g. "(Q2)".' : '';
+  return `${header(ctx)}${questionsSection(q.ask, answered)}${answersSection(q.rounds)}
 
-## Your task
+## ${q.ask === 'no' ? 'Your task' : 'Then: the spec'}
 
-Write the spec to \`${path}\` with these sections:
+${q.ask === 'no' && answered ? "You have the owner's answers; don't ask more. Decide anything still open yourself and list it under Assumptions.\n\n" : ''}Write the spec to \`${path}\` with these sections:
 
-1. **Summary**: one paragraph.
+1. **Summary**: two or three short sentences.
 2. **User stories**: "As a ..., I want ..., so that ...".
-3. **Acceptance criteria**: a checklist of \`- [ ] AC-n: ...\` lines (FR-020). These decide when
+3. **Functional requirements**: what the app does, as \`- FR-n: ...\` lines.${from}
+4. **Non-functional requirements**: how well it does it (speed, devices, privacy, sign-in,
+   cost), as \`- NFR-n: ...\` lines.${from}
+5. **Acceptance criteria**: a checklist of \`- [ ] AC-n: ...\` lines (FR-020). These decide when
    the run is done, so make each one observable and testable.
-4. **Out of scope**.
-5. **Assumptions**: anything you decided because the request was unclear.
+6. **Out of scope**.
+7. **Assumptions**: anything you decided because the request was unclear.
 ${ctx.kind === 'feature' ? '\nRead the existing code first so the spec fits what is already there. Scope the spec to the ticket only.' : ''}
-Do not write any application code.${ownerCheckSection([
+Keep every line short and plain: the owner reads this at the spec gate. Do not write any
+application code.${ownerCheckSection([
     'The request is ambiguous and you made product decisions the owner may disagree with.',
     'It is big: a new product area, or more than about 10 acceptance criteria.',
     'It touches money, personal data, accounts or sign-in, deleting data, or paid outside services.',
     'It changes or removes behaviour that existing users rely on.',
   ])}${feedbackSection(ctx.feedback)}`;
+}
+
+function questionsSection(ask: 'must' | 'may' | 'no', answered: boolean): string {
+  if (ask === 'no') return '';
+  const when =
+    ask === 'must'
+      ? 'This is a new app, so ask the owner first.'
+      : answered
+        ? 'Ask again only if an answer raised something that changes what gets built.'
+        : 'Ask the owner first only if the answers would change what gets built.';
+  return `
+
+## First: questions for the owner
+
+${when} To ask, write \`${QUESTIONS_PATH}\` instead of the spec, and stop. The factory shows
+your questions to the owner and runs you again with the answers.
+
+Ask about what the app does (functional) and how well (non-functional): who uses it, the main
+things it does, the data it keeps, look and feel, devices, speed, privacy, sign-in, cost. Skip
+anything the request or earlier answers already settle.
+
+**The owner finds long text hard to read.** Keep it short and plain:
+- At most 8 questions. One idea each, in 15 words or fewer.
+- 2 to 5 options each: a label of a few words and a one-line \`detail\`.
+- Mark the option you recommend (\`"recommended": true\`) and give the reason in \`why\`, one
+  short line. Use \`"multiple": true\` when the owner may pick several.
+- No jargon. The owner can also type their own answer.
+
+Add a picture when it explains faster than words: a flow, a screen mockup, a comparison
+chart. Save it in \`${QUESTIONS_DIR}/\` and name it in \`visual\`. Use SVG when you can, or PNG
+or JPG, or a small self-contained HTML page (styles and scripts inline, no outside links: it
+can't load anything). File names: lowercase letters, digits and dashes. At most 1 MB each.
+
+\`\`\`json
+{
+  "intro": "A few choices before I write the spec.",
+  "questions": [
+    {
+      "id": "Q1",
+      "kind": "functional",
+      "topic": "Sign-in",
+      "question": "Who can use the app?",
+      "why": "Sign-in adds work and a password to remember.",
+      "options": [
+        { "id": "me", "label": "Only me", "detail": "No sign-in. Simplest.", "recommended": true },
+        { "id": "family", "label": "Me and my family", "detail": "Each person signs in." }
+      ],
+      "visual": { "file": "q1-who.svg", "caption": "Who signs in, for each option" }
+    },
+    {
+      "id": "Q2",
+      "kind": "non_functional",
+      "topic": "Devices",
+      "question": "Where will you use it?",
+      "multiple": true,
+      "options": [
+        { "id": "phone", "label": "Phone", "recommended": true },
+        { "id": "desktop", "label": "Computer", "recommended": true }
+      ]
+    }
+  ]
+}
+\`\`\`
+
+If you have nothing to ask, write the spec as below.`;
+}
+
+function answersSection(rounds: QuestionRound[]): string {
+  const answered = rounds.filter((r) => r.answers);
+  if (answered.length === 0) return '';
+  const lines = answered.flatMap((r) => [
+    `### Round ${String(r.round)}`,
+    '',
+    ...r.questions.map((q) => {
+      const a = r.answers?.find((x) => x.id === q.id);
+      const picked = q.options
+        .filter((o) => a?.choices.includes(o.id))
+        .map((o) => `**${o.label}**${o.recommended ? ' (your recommendation)' : ''}`);
+      const said = a?.other ? `${picked.length ? '; ' : ''}in their words: "${a.other}"` : '';
+      const kind = q.kind === 'functional' ? 'functional' : 'non-functional';
+      return `- ${q.id} (${kind}, ${q.topic}) ${q.question} → ${picked.join(', ')}${said}`;
+    }),
+    '',
+  ]);
+  return `
+
+## The owner's answers
+
+The spec must follow these.
+
+${lines.join('\n').trim()}`;
 }
 
 export function designPrompt(ctx: RunContext): string {

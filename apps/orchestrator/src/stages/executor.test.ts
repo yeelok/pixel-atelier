@@ -273,6 +273,84 @@ describe('factory end to end (fake agents)', () => {
     ).toBe(404);
   }, 90_000);
 
+  it('asks the owner questions before the spec, with pictures, and goes on with the answers', async () => {
+    await factory.settings.put({});
+    const run = await factory.engine.createRun({
+      title: 'Greeter [questions]',
+      kind: 'greenfield',
+      input: 'A page that greets visitors.',
+    });
+    await settle();
+    expect(errors).toEqual([]);
+    expect(await stageOf(run.id)).toBe('questions');
+    const notes = await factory.store.listNotifications({ unreadOnly: false });
+    expect(notes.some((n) => n.title === 'The PM has questions: Greeter [questions]')).toBe(true);
+
+    const detail = (
+      await factory.server.inject({ url: `/api/runs/${run.id}` })
+    ).json<RunDetailDto>();
+    const [round] = detail.questions;
+    expect(round?.round).toBe(1);
+    expect(round?.answers).toBeNull();
+    expect(round?.questions.map((q) => [q.id, q.kind, q.visual?.file])).toEqual([
+      ['Q1', 'functional', 'r1-q1-who.svg'],
+      ['Q2', 'non_functional', 'r1-q2-speed.html'],
+    ]);
+
+    // Agent-made pictures: an image that can't run anything, a page sandboxed with no network.
+    const svg = await factory.server.inject({ url: `/api/runs/${run.id}/questions/r1-q1-who.svg` });
+    expect(svg.statusCode).toBe(200);
+    expect(svg.headers['content-type']).toBe('image/svg+xml');
+    expect(svg.headers['content-security-policy']).toContain('sandbox');
+    expect(svg.headers['x-content-type-options']).toBe('nosniff');
+    const page = await factory.server.inject({
+      url: `/api/runs/${run.id}/questions/r1-q2-speed.html`,
+    });
+    expect(page.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(page.headers['content-security-policy']).toContain('sandbox allow-scripts');
+    expect(page.body).toContain('class="bar"');
+    expect(
+      (await factory.server.inject({ url: `/api/runs/${run.id}/questions/..%2Fx.svg` })).statusCode,
+    ).toBe(404);
+
+    const answer = (answers: unknown) =>
+      factory.server.inject({
+        method: 'POST',
+        url: `/api/runs/${run.id}/answers`,
+        payload: { answers },
+      });
+    const missing = await answer([{ id: 'Q1', choices: ['anyone'] }]);
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json<{ error: string }>().error).toBe('Q2 has no answer');
+    expect(
+      (
+        await answer([
+          { id: 'Q1', choices: ['nope'] },
+          { id: 'Q2', choices: ['fast'] },
+        ])
+      ).statusCode,
+    ).toBe(400);
+    const ok = await answer([
+      { id: 'Q1', choices: ['anyone'] },
+      { id: 'Q2', choices: [], other: 'Fast on my old phone' },
+    ]);
+    expect(ok.statusCode).toBe(200);
+    await settle();
+    expect(errors).toEqual([]);
+    // The PM wrote the spec with the answers, and the routine run went on to the end.
+    expect(await stageOf(run.id)).toBe('done');
+    const after = (
+      await factory.server.inject({ url: `/api/runs/${run.id}` })
+    ).json<RunDetailDto>();
+    expect(after.questions[0]?.answers?.[1]).toEqual({
+      id: 'Q2',
+      choices: [],
+      other: 'Fast on my old phone',
+    });
+    expect(events.some((e) => e.runId === run.id && e.type === 'questions.answered')).toBe(true);
+    expect((await answer([{ id: 'Q1', choices: ['anyone'] }])).statusCode).toBe(409);
+  }, 90_000);
+
   it('asks the owner when an agent says a gate needs them', async () => {
     await factory.settings.put({});
     const run = await factory.engine.createRun({

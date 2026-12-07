@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const Stage = z.enum([
   'queued',
   'spec',
+  /** The PM asked the owner questions and waits for the answers (FR-033). */
+  'questions',
   'gate_spec',
   'design',
   'gate_design',

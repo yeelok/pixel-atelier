@@ -79,7 +79,8 @@ const MONITOR_LINES = 4;
 /** Bubbles disappear after this long without new activity. */
 export const BUBBLE_MS = 8000;
 
-const GATE_STAGES = new Set<Stage>(['gate_spec', 'gate_design', 'gate_release']);
+/** Runs waiting for the owner: a gate, or the PM's questions (FR-033). */
+const GATE_STAGES = new Set<Stage>(['questions', 'gate_spec', 'gate_design', 'gate_release']);
 
 /** A stable colour for a project without one (e.g. created after the snapshot). */
 export function colorFor(id: string): string {
@@ -262,11 +263,13 @@ export function applyEvent(
         };
       });
     }
+    case 'questions.asked':
     case 'gate.opened':
       return {
         ...withFolder(state, e.runId, (f) => ({ ...f, atGate: true, zone: 'owner' })),
         gateArrivals: state.gateArrivals + 1,
       };
+    case 'questions.answered':
     case 'gate.decided':
       return withFolder(state, e.runId, (f) => ({ ...f, atGate: false }));
     case 'agent.status_changed':

@@ -47,6 +47,7 @@ import {
 } from '@/lib/stages';
 
 import { EvidenceView, evidenceSummary, parseEvidence } from './evidence';
+import { AnswersSummary, QuestionsPanel } from './questions';
 import { useFactory } from './factory-context';
 import { DiffView, DocReview, Markdown, type Comments, type Finding } from './review';
 import { Badge, Button, Card, CardHeader, CardTitle, Empty, ErrorText, Textarea } from './ui';
@@ -63,6 +64,8 @@ const RELOAD_ON = new Set<FactoryEvent['type']>([
   'artifact.created',
   'gate.opened',
   'gate.decided',
+  'questions.asked',
+  'questions.answered',
   'preview.ready',
   'deploy.succeeded',
   'tests.result',
@@ -263,14 +266,21 @@ function NeedsYou({
   story: StoryRound[];
   onChange: () => Promise<void>;
 }) {
+  const open = run.questions.at(-1);
+  if (run.stage === 'questions' && open && !open.answers) {
+    return <QuestionsPanel key={open.round} run={run} round={open} onDone={onChange} />;
+  }
   if (isGate(run.stage)) {
     return (
-      <GatePanel
-        key={`${run.stage}-${String(run.gates.length)}`}
-        run={run}
-        stage={run.stage}
-        onDone={onChange}
-      />
+      <>
+        {run.stage === 'gate_spec' && <AnswersSummary rounds={run.questions} />}
+        <GatePanel
+          key={`${run.stage}-${String(run.gates.length)}`}
+          run={run}
+          stage={run.stage}
+          onDone={onChange}
+        />
+      </>
     );
   }
   const last = story.at(-1)?.steps.at(-1);

@@ -7,7 +7,13 @@ const UPSTREAM = (process.env.ORCHESTRATOR_URL ?? 'http://localhost:4000').repla
 export const dynamic = 'force-dynamic';
 
 const FORWARD_REQUEST = ['accept', 'content-type', 'last-event-id'];
-const FORWARD_RESPONSE = ['content-type', 'cache-control'];
+// The PM's question pictures carry their own CSP (ADR-0011).
+const FORWARD_RESPONSE = [
+  'content-type',
+  'cache-control',
+  'content-security-policy',
+  'x-content-type-options',
+];
 
 async function proxy(
   req: Request,

@@ -20,6 +20,10 @@ export type RunMachineEvent =
   | { type: 'START' }
   /** The current work stage finished successfully. */
   | { type: 'STAGE_DONE' }
+  /** The PM needs the owner's answers before writing the spec (FR-033). */
+  | { type: 'ASK' }
+  /** The owner answered the PM's questions. */
+  | { type: 'ANSWER' }
   /** Review or deploy found problems: back to build. */
   | { type: 'REWORK'; reason: string }
   | { type: 'APPROVE' }
@@ -71,7 +75,8 @@ export const runMachine = setup({
         STOP: 'failed',
       },
     },
-    spec: { on: { STAGE_DONE: 'gate_spec', PAUSE: pauseFrom('spec') } },
+    spec: { on: { STAGE_DONE: 'gate_spec', ASK: 'questions', PAUSE: pauseFrom('spec') } },
+    questions: { on: { ANSWER: 'spec', STOP: 'failed' } },
     gate_spec: {
       on: { APPROVE: 'design', REJECT: 'spec', STOP: 'failed' },
     },

@@ -245,6 +245,49 @@ test('a routine run passes its gates on its own and reports with evidence', asyn
     .toBe(true);
 });
 
+test('the PM asks questions with pictures and the owner answers with clicks', async ({
+  page,
+  request,
+}) => {
+  // Gates are still automatic from the test above, so the answers carry the run to the end.
+  const res = await request.post('/api/runs', {
+    data: { title: 'E2E welcome [questions]', kind: 'greenfield', input: 'A welcome page.' },
+  });
+  const id = ((await res.json()) as { id: string }).id;
+  await page.goto(`/runs/${id}`);
+  const questions = page.getByTestId('questions');
+  await expect(questions.getByText('The PM has 2 questions')).toBeVisible({ timeout: 60_000 });
+
+  // The PM's picks come chosen; its pictures show as an image and a sandboxed page.
+  const who = questions.getByRole('radiogroup', { name: 'Who sees the greeting?' });
+  await expect(who.getByRole('radio', { name: /Anyone/ })).toHaveAttribute('aria-checked', 'true');
+  await expectScreenshot(questions.getByRole('img', { name: 'Who gets in, for each option' }));
+  const frame = questions.locator('iframe[title="Load time for each option"]');
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  await expect(frame.contentFrame().locator('body')).not.toBeEmpty();
+
+  await who.getByRole('radio', { name: /Members only/ }).click();
+  await questions.getByRole('button', { name: 'Send answers' }).click();
+  await expect(questions).toBeHidden({ timeout: 30_000 });
+
+  await expect
+    .poll(
+      async () => {
+        const r = await request.get(`/api/runs/${id}`);
+        return ((await r.json()) as { stage: string }).stage;
+      },
+      { timeout: 120_000 },
+    )
+    .toBe('done');
+  const run = (await (await request.get(`/api/runs/${id}`)).json()) as {
+    questions: { answers: { id: string; choices: string[] }[] }[];
+  };
+  expect(run.questions[0]?.answers).toEqual([
+    { id: 'Q1', choices: ['members'] },
+    { id: 'Q2', choices: ['fast'] },
+  ]);
+});
+
 test('finished runs and inbox messages can be cleared', async ({ page }) => {
   await page.goto('/?panel=runs');
   const runsPanel = page.getByTestId('panel-runs');

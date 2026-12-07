@@ -11,6 +11,8 @@ import {
   parseManifest,
   qaPlanPrompt,
   reviewPrompt,
+  QUESTIONS_DIR,
+  QUESTIONS_PATH,
   specPrompt,
 } from './index.js';
 
@@ -42,6 +44,44 @@ describe('prompts', () => {
     const p = specPrompt(ctx);
     expect(p).toContain(GATE_CHECK_PATH);
     expect(p).toContain('"askOwner"');
+  });
+
+  it('asks the owner first on a new app, and writes the spec from their answers', () => {
+    expect(specPrompt(ctx)).not.toContain('questions for the owner');
+    const must = specPrompt({ ...ctx, questions: { rounds: [], ask: 'must' } });
+    expect(must).toContain('This is a new app, so ask the owner first.');
+    expect(must).toContain(QUESTIONS_PATH);
+    expect(must).toContain(QUESTIONS_DIR);
+
+    const round = {
+      round: 1,
+      intro: '',
+      askedAt: '2026-12-07T00:00:00.000Z',
+      answeredAt: '2026-12-07T00:01:00.000Z',
+      questions: [
+        {
+          id: 'Q1',
+          kind: 'functional' as const,
+          topic: 'Sign-in',
+          question: 'Who can use it?',
+          why: '',
+          multiple: false,
+          options: [
+            { id: 'anyone', label: 'Anyone', detail: '', recommended: true },
+            { id: 'members', label: 'Members only', detail: '', recommended: false },
+          ],
+        },
+      ],
+      answers: [{ id: 'Q1', choices: ['members'], other: 'and admins' }],
+    };
+    const p = specPrompt({ ...ctx, questions: { rounds: [round], ask: 'may' } });
+    expect(p).toContain("## The owner's answers");
+    expect(p).toContain('Q1 (functional, Sign-in) Who can use it? → **Members only**');
+    expect(p).toContain('in their words: "and admins"');
+    expect(p).toContain('Non-functional requirements');
+    expect(specPrompt({ ...ctx, questions: { rounds: [round], ask: 'no' } })).not.toContain(
+      QUESTIONS_PATH,
+    );
   });
 
   it('tells the Architect and Engineer about the Dockerfile only when the factory uses it', () => {

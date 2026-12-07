@@ -107,6 +107,17 @@ export const CiResult = event('ci.result', z.object({ status: z.enum(['passed', 
 
 export const GateOpened = event('gate.opened', z.object({ gate: Gate }));
 
+/** The PM asked the owner a round of questions (FR-033). */
+export const QuestionsAsked = event(
+  'questions.asked',
+  z.object({ round: z.int().positive(), count: z.int().positive() }),
+);
+
+export const QuestionsAnswered = event(
+  'questions.answered',
+  z.object({ round: z.int().positive() }),
+);
+
 export const GateDecided = event(
   'gate.decided',
   z.object({
@@ -157,6 +168,8 @@ export const FactoryEvent = z.discriminatedUnion('type', [
   CiResult,
   GateOpened,
   GateDecided,
+  QuestionsAsked,
+  QuestionsAnswered,
   UsageLimitHit,
   UsageResumed,
   UsageSnapshot,

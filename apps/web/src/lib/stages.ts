@@ -4,6 +4,7 @@ import type { Stage } from '@pixel-atelier/events';
 export const PIPELINE: Stage[] = [
   'queued',
   'spec',
+  'questions',
   'gate_spec',
   'design',
   'gate_design',
@@ -17,6 +18,7 @@ export const PIPELINE: Stage[] = [
 export const STAGE_LABEL: Record<Stage, string> = {
   queued: 'Queued',
   spec: 'Spec',
+  questions: 'Questions',
   gate_spec: 'Spec gate',
   design: 'Design',
   gate_design: 'Design gate',
@@ -35,7 +37,7 @@ export function stageTone(stage: Stage): StageTone {
   if (stage === 'done') return 'good';
   if (stage === 'failed') return 'bad';
   if (stage === 'paused') return 'warn';
-  if (isGate(stage)) return 'gate';
+  if (isGate(stage) || stage === 'questions') return 'gate';
   if (stage === 'queued') return 'neutral';
   return 'active';
 }

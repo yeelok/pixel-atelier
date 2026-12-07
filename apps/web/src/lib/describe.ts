@@ -32,6 +32,10 @@ export function describeEvent(e: FactoryEvent): string | null {
       return e.data.auto
         ? `${e.data.gate} gate passed on its own`
         : `${e.data.gate} gate ${e.data.decision}${e.data.comment ? `: ${e.data.comment}` : ''}`;
+    case 'questions.asked':
+      return `The PM has ${String(e.data.count)} question${e.data.count === 1 ? '' : 's'} for you`;
+    case 'questions.answered':
+      return 'You answered the PM';
     case 'preview.ready':
       return `Preview running at ${e.data.url}`;
     case 'deploy.succeeded':

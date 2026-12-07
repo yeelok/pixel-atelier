@@ -23,6 +23,8 @@ export class ProjectService {
       workspacesDir: string;
       appsDir: string;
       evidenceDir: string;
+      /** The PM's pictures for its questions (FR-033). */
+      questionsDir?: string;
     },
   ) {}
 
@@ -43,6 +45,9 @@ export class ProjectService {
       await containers.remove(previewName(runId));
       await rm(join(this.deps.workspacesDir, runId), { recursive: true, force: true });
       await rm(join(this.deps.evidenceDir, runId), { recursive: true, force: true });
+      if (this.deps.questionsDir) {
+        await rm(join(this.deps.questionsDir, runId), { recursive: true, force: true });
+      }
     }
     await rm(join(this.deps.appsDir, project.slug), { recursive: true, force: true });
     await rm(git.mirrorPath(id), { recursive: true, force: true });

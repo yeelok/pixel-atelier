@@ -134,6 +134,8 @@ flowchart LR
 stateDiagram-v2
     [*] --> Queued
     Queued --> Spec
+    Spec --> Questions : PM has questions
+    Questions --> Spec : owner answers
     Spec --> GateSpec : spec + acceptance criteria ready
     GateSpec --> Spec : rejected / comments
     GateSpec --> Design : approved
@@ -161,6 +163,7 @@ stateDiagram-v2
 ```
 
 - **Greenfield (FR-001)** creates a new private repo on the git service (GitHub by default) at Design. **Feature on an existing repo (FR-002)** clones the owner's existing GitHub/Bitbucket repo and works on a branch, and Spec is scoped to the ticket.
+- **Questions** (FR-033, ADR-0011): before writing the spec, the PM may ask the owner short multiple-choice questions with a recommended option and a picture; on a new app it always does. The PM runs again with the answers. At most 3 rounds.
 - **Build** is the "until green" loop (FR-016): Engineer and QA agents iterate inside the runner until tests pass, bounded only by the watchdog (FR-018).
 - **Done** requires the spec's acceptance criteria to be checked off with evidence: test names, screenshots (FR-020).
 - Gate rejections carry the owner's inline comments back into the stage prompt.

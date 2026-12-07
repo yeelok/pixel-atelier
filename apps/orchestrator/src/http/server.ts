@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
+  AnswerQuestionsRequest,
   CreateProjectRequest,
   CreateRunRequest,
   Gate,
@@ -33,6 +34,7 @@ import {
   gateCheckKey,
   type PipelineEngine,
 } from '../pipeline/engine.js';
+import { loadRounds } from '../pipeline/questions.js';
 import type { JobQueue } from '../scheduler/queue.js';
 import type { DeployService } from '../services/deploy.js';
 import type { ProjectService } from '../services/projects.js';
@@ -58,6 +60,8 @@ export type ServerDeps = {
   apps?: Pick<DeployService, 'status' | 'relaunch'>;
   /** Where QA screenshots are kept, one folder per run. */
   evidenceDir?: string;
+  /** Where the PM's pictures for its questions are kept, one folder per run (FR-033). */
+  questionsDir?: string;
   /** Called with every unexpected error a request hits (answered with a 500). */
   onError?: (err: unknown, url: string) => void;
   /** Extra routes (secrets, deployments actions) registered by later services. */
@@ -68,6 +72,29 @@ export type ServerDeps = {
 };
 
 const IdParams = z.object({ id: z.string().min(1) });
+
+const QUESTION_FILE_TYPES: Record<string, string> = {
+  svg: 'image/svg+xml',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  html: 'text/html; charset=utf-8',
+};
+/** An SVG opened on its own runs no script and loads nothing. */
+const IMAGE_VISUAL_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+/**
+ * A PM's HTML page: its own inline styles and scripts (for charts) in an opaque origin, with no
+ * network, forms, popups or navigation of the dashboard.
+ */
+const HTML_VISUAL_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  'img-src data: blob:',
+  'font-src data:',
+  "form-action 'none'",
+  "base-uri 'none'",
+  'sandbox allow-scripts',
+].join('; ');
 
 export function buildServer(deps: ServerDeps): FastifyInstance {
   const app = Fastify({
@@ -190,6 +217,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       ...runDto(run, deps.publicHost),
       project: await project(projectRow),
       gates: gates.map(gateDto),
+      questions: await loadRounds(store, id),
       artifacts: artifacts.map((a) => ({
         id: a.id,
         runId: a.runId,
@@ -217,6 +245,34 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       .header('content-type', 'image/png')
       .header('cache-control', 'private, max-age=86400, immutable')
       .send(data);
+  });
+
+  // The PM's pictures are agent-made, so nothing in them may run with the dashboard's rights:
+  // images are only shown as <img>, and pages are sandboxed with no network (ADR-0011).
+  app.get('/api/runs/:id/questions/:file', async (req, reply) => {
+    const p = z
+      .object({
+        id: z.string().regex(/^[0-9A-Z]{26}$/),
+        file: z.string().regex(/^r[0-9]{1,2}-[a-z0-9][a-z0-9-]{0,60}\.(svg|png|jpg|html)$/),
+      })
+      .safeParse(req.params);
+    if (!p.success || !deps.questionsDir) throw new NotFoundError('not found');
+    const data = await readFile(join(deps.questionsDir, p.data.id, p.data.file)).catch(() => null);
+    if (!data) throw new NotFoundError('not found');
+    const ext = p.data.file.slice(p.data.file.lastIndexOf('.') + 1);
+    const type = QUESTION_FILE_TYPES[ext] ?? 'application/octet-stream';
+    return reply
+      .header('content-type', type)
+      .header('x-content-type-options', 'nosniff')
+      .header('content-security-policy', ext === 'html' ? HTML_VISUAL_CSP : IMAGE_VISUAL_CSP)
+      .header('cache-control', 'private, max-age=86400, immutable')
+      .send(data);
+  });
+
+  app.post('/api/runs/:id/answers', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    const body = AnswerQuestionsRequest.parse(req.body);
+    return runDto(await engine.answerQuestions(id, body), deps.publicHost);
   });
 
   app.get('/api/runs/:id/artifacts/:artifactId', async (req) => {

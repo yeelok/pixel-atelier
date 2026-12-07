@@ -44,6 +44,7 @@ export type StoryRound = {
 
 const WORK: ReadonlySet<Stage> = new Set([
   'spec',
+  'questions',
   'gate_spec',
   'design',
   'gate_design',

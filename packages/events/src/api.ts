@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { QuestionRound } from './questions.js';
+
 import {
   AgentId,
   AgentRole,
@@ -160,6 +162,8 @@ export const RunDetailDto = RunDto.extend({
   tests: TestSummary.nullable(),
   /** Each gate's check, once its stage has finished. */
   gateChecks: z.partialRecord(Gate, GateCheck).default({}),
+  /** The PM's questions to the owner, oldest round first (FR-033). */
+  questions: z.array(QuestionRound).default([]),
 });
 
 // ---------- QA evidence ----------

@@ -1,4 +1,5 @@
 import {
+  type AnswerQuestionsRequest,
   AgentDto,
   AppStatusDto,
   ArtifactDto,
@@ -66,6 +67,10 @@ export const api = {
       return r.success ? [r.data] : [];
     }),
   createRun: (body: CreateRunRequest) => request(RunDto, '/runs', post(body)),
+  answerQuestions: (runId: string, body: AnswerQuestionsRequest) =>
+    request(RunDto, `/runs/${runId}/answers`, post(body)),
+  /** A picture the PM made for one of its questions. */
+  questionFileUrl: (runId: string, file: string) => `/api/runs/${runId}/questions/${file}`,
   decideGate: (runId: string, gate: Gate, body: GateDecisionRequest) =>
     request(RunDto, `/runs/${runId}/gates/${gate}`, post(body)),
   pause: (runId: string) => request(RunDto, `/runs/${runId}/pause`, post({})),

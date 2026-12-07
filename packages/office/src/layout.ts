@@ -79,6 +79,7 @@ export function zoneOfStage(stage: Stage, resumeStage?: Stage | null): ZoneId {
     case 'deploy':
     case 'done':
       return 'ops';
+    case 'questions':
     case 'gate_spec':
     case 'gate_design':
     case 'gate_release':

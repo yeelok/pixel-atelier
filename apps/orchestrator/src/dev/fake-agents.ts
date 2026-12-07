@@ -5,6 +5,8 @@ import {
   GATE_CHECK_PATH,
   MANIFEST_PATH,
   QA_PLAN_PATH,
+  QUESTIONS_DIR,
+  QUESTIONS_PATH,
   REVIEW_PATH,
   designPath,
   specPath,
@@ -44,6 +46,17 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
       case 'pm':
         emit({ type: 'tool_use', tool: 'Read', summary: 'Reading the request' });
         await pause();
+        // A title with "[questions]" asks the owner first, with a picture and a page (FR-033).
+        if (
+          /\[questions\]/i.test(title) &&
+          req.prompt.includes('## First: questions for the owner') &&
+          !req.prompt.includes("## The owner's answers")
+        ) {
+          await write(`${QUESTIONS_DIR}/q1-who.svg`, FAKE_SVG);
+          await write(`${QUESTIONS_DIR}/q2-speed.html`, FAKE_HTML);
+          await write(QUESTIONS_PATH, `${JSON.stringify(FAKE_QUESTIONS, null, 2)}\n`);
+          break;
+        }
         await write(
           specPath(runId),
           `# ${title}\n\n## Summary\nA one-page web app that greets visitors.\n\n## User stories\n- As a visitor, I want to see a greeting, so that I know the app works.\n\n## Acceptance criteria\n- [ ] AC-1: GET / returns HTTP 200 with a page containing "Hello from PixelAtelier".\n- [ ] AC-2: GET /health returns {"ok":true}.\n- [ ] AC-3: server.mjs exports its request handler, so the tests can drive it.\n\n## Out of scope\n- Accounts, persistence.\n\n## Assumptions\n- Demo spec written by the fake runtime.\n`,
@@ -181,3 +194,39 @@ export function fakeAgentScript(opts: { delayMs?: number } = {}): FakeScript {
     return { text: 'done' };
   };
 }
+
+const FAKE_QUESTIONS = {
+  intro: 'Two quick choices before I write the spec.',
+  questions: [
+    {
+      id: 'Q1',
+      kind: 'functional',
+      topic: 'Visitors',
+      question: 'Who sees the greeting?',
+      why: 'Anyone is simplest: no sign-in.',
+      options: [
+        { id: 'anyone', label: 'Anyone', detail: 'No sign-in.', recommended: true },
+        { id: 'members', label: 'Members only', detail: 'Visitors sign in first.' },
+      ],
+      visual: { file: 'q1-who.svg', caption: 'Who gets in, for each option' },
+    },
+    {
+      id: 'Q2',
+      kind: 'non_functional',
+      topic: 'Speed',
+      question: 'How fast should the page open?',
+      why: 'Under a second is easy for one page.',
+      options: [
+        { id: 'fast', label: 'Under 1 second', recommended: true },
+        { id: 'ok', label: 'Under 3 seconds' },
+      ],
+      visual: { file: 'q2-speed.html', caption: 'Load time for each option' },
+    },
+  ],
+};
+
+const FAKE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 80" font-family="sans-serif" font-size="12"><rect x="4" y="20" width="90" height="40" rx="6" fill="#dbeafe"/><text x="49" y="44" text-anchor="middle">Visitor</text><path d="M96 40h40" stroke="#334155" stroke-width="2"/><rect x="140" y="20" width="96" height="40" rx="6" fill="#dcfce7"/><text x="188" y="44" text-anchor="middle">Greeting</text></svg>
+`;
+
+const FAKE_HTML = `<!doctype html><meta charset="utf-8"><style>body{font:13px sans-serif;margin:8px}.bar{height:18px;background:#60a5fa;margin:4px 0;color:#fff;padding-left:6px}</style><div class="bar" style="width:30%">1 s</div><div class="bar" style="width:90%">3 s</div>
+`;
