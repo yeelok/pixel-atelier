@@ -11,3 +11,5 @@
 | Architecture | [overview.md](architecture/overview.md) | How the system is built |
 | Decisions | [adr/](adr/) | Architecture Decision Records |
 | Research | [research/](research/) | Dated research notes backing decisions |
+| Progress | [progress.md](progress.md) | What's built, decisions made, what needs the owner |
+| Deployment | [deploy/README.md](../deploy/README.md) | How to run the factory on the VM, and the GitHub token |

@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 ### Added
+- Main README: links to every folder's README, a "Run it" section pointing to the deployment guide, and an up-to-date status (2026-12-07).
 - Laptop setup: the orchestrator's `start` and `dev` scripts read a gitignored `.env` at the repository root, if there is one (shell variables win). `deploy/README.md` explains how to open previews from other machines on the LAN by setting `PUBLIC_HOST` (2026-12-07).
 - Questions screen: "Anything else?" at the bottom for more requirements in your own words (FR-033, S4-Q69, 2026-12-07). Sent with the answers as `notes`, quoted to the PM, and shown under "Your answers". The PM may ask a new round when answers or notes raise something new.
 - The PM asks before the spec (FR-033, ADR-0011, S4-Q68, 2026-12-07): a new Questions step after Spec. The PM writes short multiple-choice questions about features and qualities, each with its pick already chosen, a one-line reason and an optional picture (SVG, PNG, JPG or a self-contained HTML page, served with a strict CSP and shown in a sandboxed frame). The dashboard shows them as cards with "Use all suggested" and "Something else…"; `POST /api/runs/:id/answers` sends the answers back and the PM writes the spec with FRs and NFRs naming them. The spec gate shows "Your answers". Always asked on a new app, at most 3 rounds. The PM writes in short, plain sentences.
