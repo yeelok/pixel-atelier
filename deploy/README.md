@@ -30,7 +30,8 @@ The orchestrator and the dashboard run directly on the VM. Agents are `claude -p
    - installs Docker, Node.js 24, pnpm, the GitHub CLI and Claude Code;
    - builds the factory and QA's browser;
    - writes `factory.env` (it asks for the VM's address and your GitHub owner, and picks a database password);
-   - makes the app settings key and an SSH key, shows the key to add to GitHub, and tests it;
+   - makes the app settings key;
+   - offers your own SSH key (`~/.ssh/id_ed25519`, if it has no passphrase) or makes one just for the factory, shows the public key to add to GitHub, and tests it;
    - asks for the [GitHub token](#github-token) and a Claude token (`claude setup-token`), and tests the GitHub token;
    - starts Postgres and the two services, and checks the dashboard answers.
 
@@ -95,12 +96,12 @@ What the script does, step by step. Run everything as your own user on the VM (n
 
 5. **Secrets.** Put one file per secret in `~/.config/pixel-atelier/secrets/`, each readable only by you:
 
-   | File                 | What                                                                     | Without it                                       |
-   | -------------------- | ------------------------------------------------------------------------ | ------------------------------------------------ |
-   | `claude_oauth_token` | Output of `claude setup-token`: a long-lived token for your subscription | Agents use your `claude` login on the VM instead |
-   | `github_token`       | Fine-grained GitHub token, see [GitHub token](#github-token)             | Work stays in the factory's own git copy         |
-   | `git_ssh_key`        | Private SSH key whose public half is on GitHub, for pushing and cloning  | Changes to existing GitHub repos can't run       |
-   | `secrets_key`        | 32 random bytes as hex, to encrypt each app's settings                   | Apps can't have settings                         |
+   | File                 | What                                                                                                                                                               | Without it                                       |
+   | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+   | `claude_oauth_token` | Output of `claude setup-token`: a long-lived token for your subscription                                                                                           | Agents use your `claude` login on the VM instead |
+   | `github_token`       | Fine-grained GitHub token, see [GitHub token](#github-token)                                                                                                       | Work stays in the factory's own git copy         |
+   | `git_ssh_key`        | Private SSH key whose public half is on GitHub, for pushing and cloning; can be a link to your own key, e.g. `ln -s ~/.ssh/id_ed25519 git_ssh_key` (no passphrase) | Changes to existing GitHub repos can't run       |
+   | `secrets_key`        | 32 random bytes as hex, to encrypt each app's settings                                                                                                             | Apps can't have settings                         |
 
    ```bash
    mkdir -p ~/.config/pixel-atelier/secrets && chmod 700 ~/.config/pixel-atelier/secrets
@@ -177,7 +178,7 @@ Create a **fine-grained personal access token** (GitHub → Settings → Develop
 
 If a GitHub call is refused, GitHub's response has an `X-Accepted-GitHub-Permissions` header that names the permission it wanted; the orchestrator's log shows the error. Fine-grained tokens can't act on repositories where you are only an outside collaborator. Details and sources: [research note](../docs/research/2026-12-05-github-token-permissions.md).
 
-The SSH key pushes and clones. Added to your own GitHub account, it reaches every repository you can. To keep it to the factory's apps, add it to a separate GitHub account that is a member of the factory's organization only.
+The SSH key pushes and clones. Your own key, or any key added to your own GitHub account, reaches every repository you can. To keep it to the factory's apps, add it to a separate GitHub account that is a member of the factory's organization only.
 
 ## Updating the factory
 

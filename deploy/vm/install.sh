@@ -396,16 +396,46 @@ elif fixing "creating the app settings key"; then
   ok "app settings key"
 fi
 
-# SSH key for git push and clone.
-if [ -s "$SECRETS/git_ssh_key" ]; then
-  ok "git SSH key"
-elif fixing "creating a git SSH key"; then
-  ssh-keygen -q -t ed25519 -N '' -C "pixel-atelier@$(hostname)" -f "$SECRETS/git_ssh_key"
-  ok "git SSH key created"
+# SSH key for git push and clone: your own default key (linked), or one just for the factory.
+KEY="$SECRETS/git_ssh_key"
+key_name() {
+  if [ -L "$KEY" ]; then
+    printf 'your %s' "$(readlink "$KEY" | sed "s|^$HOME|~|")"
+  else
+    printf 'the factory'"'"'s own key'
+  fi
+}
+public_key() { cat "$(readlink -f "$KEY").pub" 2>/dev/null || ssh-keygen -y -f "$KEY"; }
+if [ -s "$KEY" ]; then
+  ok "git SSH key: $(key_name)"
+elif fixing "no git SSH key yet"; then
+  own=''
+  for k in id_ed25519 id_ecdsa id_rsa; do
+    if [ -s "$HOME/.ssh/$k" ]; then
+      own="$HOME/.ssh/$k"
+      break
+    fi
+  done
+  if [ -n "$own" ] && ! ssh-keygen -y -P '' -f "$own" >/dev/null 2>&1; then
+    echo "  ${own/#$HOME/\~} has a passphrase, so the factory can't use it unattended."
+    own=''
+  fi
+  if [ -n "$own" ]; then
+    echo "  You have an SSH key: ${own/#$HOME/\~}. The factory can push with it."
+    echo "  It reaches every repository your GitHub account can. A separate key can be"
+    echo "  limited to the factory's apps (deploy/README.md#github-token)."
+    if confirm "Use your key?" y; then
+      ln -s "$own" "$KEY"
+    fi
+  fi
+  if [ ! -e "$KEY" ]; then
+    ssh-keygen -q -t ed25519 -N '' -C "pixel-atelier@$(hostname)" -f "$KEY"
+  fi
+  ok "git SSH key: $(key_name)"
 fi
-if [ -s "$SECRETS/git_ssh_key" ]; then
+if [ -s "$KEY" ]; then
   ssh_test() {
-    ssh -i "$SECRETS/git_ssh_key" -o IdentitiesOnly=yes -o BatchMode=yes \
+    ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
       -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -T git@github.com 2>&1 || true
   }
   who="$(ssh_test | sed -n 's/^Hi \([^!]*\)!.*/\1/p')"
@@ -417,12 +447,12 @@ if [ -s "$SECRETS/git_ssh_key" ]; then
     echo
     echo "  Add this public key to GitHub (Settings → SSH and GPG keys → New SSH key):"
     echo
-    echo "    $(cat "$SECRETS/git_ssh_key.pub")"
+    echo "    $(public_key)"
     echo
     while :; do
       if ! confirm "Added it? Check now" y; then
         todo "skipped: run this script again after adding the key"
-        note "Add the SSH key to GitHub, then run this script again: $(cat "$SECRETS/git_ssh_key.pub")"
+        note "Add the SSH key to GitHub, then run this script again: $(public_key)"
         break
       fi
       who="$(ssh_test | sed -n 's/^Hi \([^!]*\)!.*/\1/p')"
