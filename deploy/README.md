@@ -162,3 +162,7 @@ Runs that were working pick up where they stopped. Previews and apps keep runnin
   ```
 
   This uses file-backed PGlite in `./data` and an in-memory queue, and the scripted fake agents build a small demo app.
+
+  The orchestrator's `start` and `dev` scripts also read settings from a `.env` at the repository root, if there is one (gitignored). Variables set in the shell win over it.
+
+  **Opening previews from other machines on your LAN.** Preview and app containers already listen on all interfaces. Only their links say `localhost`, because `PUBLIC_HOST` defaults to it. Put your machine's LAN IP in `.env`, for example `PUBLIC_HOST=192.168.1.20` (on a Mac: `ipconfig getifaddr en0`), and restart the orchestrator. New previews then link to that IP, and the dashboard is on `http://<that IP>:3000`. Previews that are already running keep their old link until they restart. If macOS's firewall is on, allow incoming connections for Docker and node. The IP changes when you switch networks, so update `.env` when it does. There is no login, so anyone on the same network can open the dashboard and previews: do this only on a network you trust. With `SANDBOX=local` and no `APPS=dockerfile`, apps run as plain processes, and other machines reach one only if it listens on `0.0.0.0`.
