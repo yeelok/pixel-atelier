@@ -6,7 +6,7 @@ An AI software factory: Claude-powered agents turn an idea or ticket into workin
 
 ## Run it
 
-- **On the factory VM:** follow [deploy/README.md](deploy/README.md). It covers the VM setup, settings and secrets, the GitHub token's permissions, and updating the factory.
+- **On the factory VM:** clone this repository and run [`deploy/vm/install.sh`](deploy/vm/install.sh). It installs what's missing, asks for your settings and tokens, and starts the factory. [deploy/README.md](deploy/README.md) explains each step, the GitHub token's permissions, and updating the factory.
 - **On a laptop, with fake agents** (no Claude or GitHub needed):
 
   ```bash

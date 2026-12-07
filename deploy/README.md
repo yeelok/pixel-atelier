@@ -2,13 +2,51 @@
 
 How to run PixelAtelier on the factory VM (NFR-004): a Debian or Ubuntu VM on Proxmox.
 
+**Fastest way:** make the VM, clone this repository, and run [`deploy/vm/install.sh`](vm/install.sh) ([Quick setup](#quick-setup)).
+
 The orchestrator and the dashboard run directly on the VM. Agents are `claude -p` processes on the VM in Claude's **auto** mode, so they can use `docker`, `gh` and the rest of the VM to build and check your apps. Previews and deployed apps are built from **each app's own `Dockerfile`** and run as Docker containers. Postgres runs in a container. ([ADR-0009](../docs/adr/0009-agents-on-the-factory-vm.md))
 
 > **What this means for security.** Agents can use everything on the VM: your Claude login, the GitHub token and SSH key, the factory's database and every app's settings. Docker access also makes them root on the VM. Claude's auto mode is the guard against an agent tricked by something it read. Keep the damage small: give the factory [its own GitHub organization and a token limited to it](#github-token), and keep the VM away from the rest of your network (step 1).
 
-## One-time VM setup
+## Quick setup
 
-Run everything as your own user on the VM (not root), with the repository cloned to `~/pixel-atelier`.
+1. **Make the VM** as in [step 1 below](#one-time-vm-setup-by-hand): Debian 12/13 or Ubuntu 22.04/24.04, with the firewall rules.
+2. **Get the code**, logged in as your own user (not root):
+
+   ```bash
+   sudo apt-get update && sudo apt-get install -y git
+   git clone https://github.com/<you>/pixel-atelier.git ~/pixel-atelier
+   ```
+
+   For a private repository, GitHub asks for a password: paste a personal access token that can read it.
+
+3. **Run the install script:**
+
+   ```bash
+   ~/pixel-atelier/deploy/vm/install.sh
+   ```
+
+   It checks each step and only fixes what's missing:
+   - installs Docker, Node.js 24, pnpm, the GitHub CLI and Claude Code;
+   - builds the factory and QA's browser;
+   - writes `factory.env` (it asks for the VM's address and your GitHub owner, and picks a database password);
+   - makes the app settings key and an SSH key, shows the key to add to GitHub, and tests it;
+   - asks for the [GitHub token](#github-token) and a Claude token (`claude setup-token`), and tests the GitHub token;
+   - starts Postgres and the two services, and checks the dashboard answers.
+
+   The first run adds you to the `docker` group: reboot once (`sudo reboot`) when it says so, then run it again to finish. Tokens are never shown on screen.
+
+4. **Check it works:** open `http://<VM address>:3000` and start a small run (step 8 below).
+
+Run the script again any time: after `git pull` it offers to rebuild and restarts the services. To only see what's done and what's missing:
+
+```bash
+~/pixel-atelier/deploy/vm/install.sh --check
+```
+
+## One-time VM setup, by hand
+
+What the script does, step by step. Run everything as your own user on the VM (not root), with the repository cloned to `~/pixel-atelier`.
 
 1. **Make the VM.** Suggested: 8 vCPU (CPU type `host`), 32 GB RAM, 250 GB disk, a fixed LAN IP. In the Proxmox firewall for this VM, allow ports `3000` (dashboard) and `41000–41999` (previews and apps) from your LAN only, and block the VM from reaching your other homelab machines if you can. Use the Proxmox firewall rather than `ufw`: Docker's published ports bypass `ufw`.
 
@@ -149,6 +187,8 @@ systemctl --user restart pixel-atelier-orchestrator pixel-atelier-web
 ```
 
 Runs that were working pick up where they stopped. Previews and apps keep running.
+
+Or pull, then run `deploy/vm/install.sh` and answer yes to "Build again": it rebuilds and restarts the services.
 
 ## Other ways to run it
 

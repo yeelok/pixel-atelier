@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 
 ## [Unreleased]
 ### Added
+- `deploy/vm/install.sh` (2026-12-07): sets up a fresh Debian or Ubuntu VM, or checks one with `--check`. Installs Docker, Node.js 24, pnpm, the GitHub CLI and Claude Code; builds the factory; writes `factory.env`; makes the secrets (app settings key, SSH key) and asks for the GitHub and Claude tokens without showing them, testing the SSH key and GitHub token; starts Postgres and the services. Safe to run again. `deploy/README.md` has a Quick setup section.
 - Main README: links to every folder's README, a "Run it" section pointing to the deployment guide, and an up-to-date status (2026-12-07).
 - Laptop setup: the orchestrator's `start` and `dev` scripts read a gitignored `.env` at the repository root, if there is one (shell variables win). `deploy/README.md` explains how to open previews from other machines on the LAN by setting `PUBLIC_HOST` (2026-12-07).
 - Questions screen: "Anything else?" at the bottom for more requirements in your own words (FR-033, S4-Q69, 2026-12-07). Sent with the answers as `notes`, quoted to the PM, and shown under "Your answers". The PM may ask a new round when answers or notes raise something new.
