@@ -213,6 +213,7 @@ export class PipelineEngine {
       const problem = checkAnswers(open.questions, req.answers);
       if (problem) throw new BadAnswersError(problem);
       open.answers = req.answers.filter((a) => open.questions.some((q) => q.id === a.id));
+      open.notes = req.notes ?? '';
       open.answeredAt = this.now().toISOString();
       await saveRounds(this.deps.store, runId, rounds);
       await this.deps.bus.emit(

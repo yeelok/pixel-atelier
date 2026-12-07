@@ -61,8 +61,10 @@ How pictures are shown:
   The dashboard proxy forwards both headers.
 - The dashboard shows each question as a card: Feature/Quality badge, the question, the
   PM's why, the picture, and big option cards with the recommended one **already chosen**.
-  "Something else…" opens a text box. "Use all suggested" resets to the PM's picks. Answers
-  go to `POST /api/runs/:id/answers`, checked with `checkAnswers` (400 on a missing or
+  "Something else…" opens a text box. "Use all suggested" resets to the PM's picks. At the
+  bottom, "Anything else?" takes more requirements in the owner's own words (optional, up to
+  4000 characters; S4-Q69). They are stored with the round as `notes` and given to the PM as a
+  quote. Answers go to `POST /api/runs/:id/answers`, checked with `checkAnswers` (400 on a missing or
   unknown option, 409 if the run isn't waiting).
 - The PM then writes the spec with **Functional requirements (FR-n)** and **Non-functional
   requirements (NFR-n)**, each naming the answer it comes from (Qn). The spec gate shows

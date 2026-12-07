@@ -71,7 +71,11 @@ export const Answer = z.object({
 });
 export type Answer = z.infer<typeof Answer>;
 
-export const AnswerQuestionsRequest = z.object({ answers: z.array(Answer).max(8) });
+export const AnswerQuestionsRequest = z.object({
+  answers: z.array(Answer).max(8),
+  /** More requirements in the owner's own words, beyond the questions. */
+  notes: z.string().trim().max(4000).optional(),
+});
 export type AnswerQuestionsRequest = z.infer<typeof AnswerQuestionsRequest>;
 
 /** One round of questions, and the owner's answers once given. */
@@ -81,6 +85,8 @@ export const QuestionRound = z.object({
   questions: z.array(Question),
   askedAt: z.iso.datetime(),
   answers: z.array(Answer).nullable(),
+  /** The owner's extra requirements sent with the answers; empty if none. */
+  notes: z.string().default(''),
   answeredAt: z.iso.datetime().nullable(),
 });
 export type QuestionRound = z.infer<typeof QuestionRound>;

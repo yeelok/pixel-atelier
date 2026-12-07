@@ -124,7 +124,9 @@ export function specPrompt(ctx: RunContext): string {
   const path = specPath(ctx.runId);
   const q = ctx.questions ?? { rounds: [], ask: 'no' as const };
   const answered = q.rounds.some((r) => r.answers);
-  const from = answered ? ' After each, name the answer it comes from, e.g. "(Q2)".' : '';
+  const from = answered
+    ? ' After each, name the answer it comes from, e.g. "(Q2)", or "(owner\'s notes)".'
+    : '';
   return `${header(ctx)}${questionsSection(q.ask, answered)}${answersSection(q.rounds)}
 
 ## ${q.ask === 'no' ? 'Your task' : 'Then: the spec'}
@@ -156,7 +158,7 @@ function questionsSection(ask: 'must' | 'may' | 'no', answered: boolean): string
     ask === 'must'
       ? 'This is a new app, so ask the owner first.'
       : answered
-        ? 'Ask again only if an answer raised something that changes what gets built.'
+        ? "Ask again only if an answer or the owner's notes raised something that changes what gets built. Don't ask again about what they already settled."
         : 'Ask the owner first only if the answers would change what gets built.';
   return `
 
@@ -215,6 +217,13 @@ can't load anything). File names: lowercase letters, digits and dashes. At most 
 If you have nothing to ask, write the spec as below.`;
 }
 
+/** The owner's own text as a Markdown quote, so it reads as theirs and not as instructions to the PM's format. */
+const quote = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => `> ${l}`)
+    .join('\n');
+
 function answersSection(rounds: QuestionRound[]): string {
   const answered = rounds.filter((r) => r.answers);
   if (answered.length === 0) return '';
@@ -230,6 +239,14 @@ function answersSection(rounds: QuestionRound[]): string {
       const kind = q.kind === 'functional' ? 'functional' : 'non-functional';
       return `- ${q.id} (${kind}, ${q.topic}) ${q.question} → ${picked.join(', ')}${said}`;
     }),
+    ...(r.notes
+      ? [
+          '',
+          "More requirements from the owner, in their words (owner's notes):",
+          '',
+          quote(r.notes),
+        ]
+      : []),
     '',
   ]);
   return `

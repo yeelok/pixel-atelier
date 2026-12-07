@@ -313,11 +313,11 @@ describe('factory end to end (fake agents)', () => {
       (await factory.server.inject({ url: `/api/runs/${run.id}/questions/..%2Fx.svg` })).statusCode,
     ).toBe(404);
 
-    const answer = (answers: unknown) =>
+    const answer = (answers: unknown, notes?: string) =>
       factory.server.inject({
         method: 'POST',
         url: `/api/runs/${run.id}/answers`,
-        payload: { answers },
+        payload: { answers, notes },
       });
     const missing = await answer([{ id: 'Q1', choices: ['anyone'] }]);
     expect(missing.statusCode).toBe(400);
@@ -330,10 +330,13 @@ describe('factory end to end (fake agents)', () => {
         ])
       ).statusCode,
     ).toBe(400);
-    const ok = await answer([
-      { id: 'Q1', choices: ['anyone'] },
-      { id: 'Q2', choices: [], other: 'Fast on my old phone' },
-    ]);
+    const ok = await answer(
+      [
+        { id: 'Q1', choices: ['anyone'] },
+        { id: 'Q2', choices: [], other: 'Fast on my old phone' },
+      ],
+      '  Also in Japanese.  ',
+    );
     expect(ok.statusCode).toBe(200);
     await settle();
     expect(errors).toEqual([]);
@@ -347,6 +350,7 @@ describe('factory end to end (fake agents)', () => {
       choices: [],
       other: 'Fast on my old phone',
     });
+    expect(after.questions[0]?.notes).toBe('Also in Japanese.');
     expect(events.some((e) => e.runId === run.id && e.type === 'questions.answered')).toBe(true);
     expect((await answer([{ id: 'Q1', choices: ['anyone'] }])).statusCode).toBe(409);
   }, 90_000);

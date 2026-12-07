@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 
-import { Badge, Button, Card, ErrorText, Input } from './ui';
+import { Badge, Button, Card, ErrorText, Input, Textarea } from './ui';
 
 const KIND = {
   functional: { label: 'Feature', hint: 'What the app does' },
@@ -33,6 +33,7 @@ export function QuestionsPanel({
     Object.fromEntries(round.questions.map((q) => [q.id, recommended(q)])),
   );
   const [other, setOther] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,7 +47,8 @@ export function QuestionsPanel({
     setBusy(true);
     setError(null);
     try {
-      await api.answerQuestions(run.id, { answers });
+      const more = notes.trim();
+      await api.answerQuestions(run.id, { answers, ...(more && { notes: more }) });
       await onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -95,6 +97,22 @@ export function QuestionsPanel({
           />
         ))}
       </ol>
+      <div className="space-y-1.5 border-t border-line px-4 py-4">
+        <label htmlFor="question-notes" className="block text-sm font-semibold">
+          Anything else?
+        </label>
+        <p className="text-xs text-fg-muted">Add more requirements in your own words. Optional.</p>
+        <Textarea
+          id="question-notes"
+          rows={3}
+          maxLength={4000}
+          placeholder="e.g. It should work in English and Japanese."
+          value={notes}
+          onChange={(e) => {
+            setNotes(e.target.value);
+          }}
+        />
+      </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
         <span className="text-xs text-fg-muted">
           {missing ? `${String(missing)} still need an answer` : 'All answered'}
@@ -289,6 +307,7 @@ export function AnswersSummary({ rounds }: { rounds: QuestionRound[] }) {
       return { key: `${String(r.round)}-${q.id}`, q, answer: labels.join(', ') };
     }),
   );
+  const notes = answered.map((r) => r.notes).filter(Boolean);
   if (rows.length === 0) return null;
   return (
     <Card className="px-4 py-3" data-testid="answers">
@@ -316,6 +335,12 @@ export function AnswersSummary({ rounds }: { rounds: QuestionRound[] }) {
                 {r.q.question}
               </dt>
               <dd className="font-medium">{r.answer}</dd>
+            </div>
+          ))}
+          {notes.map((n, i) => (
+            <div key={`notes-${String(i)}`} className="contents">
+              <dt className="text-fg-muted">Your extra requirements</dt>
+              <dd className="font-medium whitespace-pre-wrap">{n}</dd>
             </div>
           ))}
         </dl>

@@ -73,11 +73,14 @@ describe('prompts', () => {
         },
       ],
       answers: [{ id: 'Q1', choices: ['members'], other: 'and admins' }],
+      notes: 'Works in English and Japanese.\nNo ads.',
     };
     const p = specPrompt({ ...ctx, questions: { rounds: [round], ask: 'may' } });
     expect(p).toContain("## The owner's answers");
     expect(p).toContain('Q1 (functional, Sign-in) Who can use it? → **Members only**');
     expect(p).toContain('in their words: "and admins"');
+    expect(p).toContain("(owner's notes):\n\n> Works in English and Japanese.\n> No ads.");
+    expect(p).toContain("or the owner's notes raised something");
     expect(p).toContain('Non-functional requirements');
     expect(specPrompt({ ...ctx, questions: { rounds: [round], ask: 'no' } })).not.toContain(
       QUESTIONS_PATH,

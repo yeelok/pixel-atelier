@@ -267,6 +267,7 @@ test('the PM asks questions with pictures and the owner answers with clicks', as
   await expect(frame.contentFrame().locator('body')).not.toBeEmpty();
 
   await who.getByRole('radio', { name: /Members only/ }).click();
+  await questions.getByLabel('Anything else?').fill('Show the date too.');
   await questions.getByRole('button', { name: 'Send answers' }).click();
   await expect(questions).toBeHidden({ timeout: 30_000 });
 
@@ -280,8 +281,9 @@ test('the PM asks questions with pictures and the owner answers with clicks', as
     )
     .toBe('done');
   const run = (await (await request.get(`/api/runs/${id}`)).json()) as {
-    questions: { answers: { id: string; choices: string[] }[] }[];
+    questions: { answers: { id: string; choices: string[] }[]; notes: string }[];
   };
+  expect(run.questions[0]?.notes).toBe('Show the date too.');
   expect(run.questions[0]?.answers).toEqual([
     { id: 'Q1', choices: ['members'] },
     { id: 'Q2', choices: ['fast'] },

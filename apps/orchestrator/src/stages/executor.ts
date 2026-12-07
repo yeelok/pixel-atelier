@@ -237,6 +237,7 @@ export class FactoryExecutor implements StageExecutor {
       questions,
       askedAt: new Date().toISOString(),
       answers: null,
+      notes: '',
       answeredAt: null,
     });
     await saveRounds(this.deps.store, run.id, rounds);
