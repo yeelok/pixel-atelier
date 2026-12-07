@@ -11,11 +11,12 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "lint": "eslint .",
+    "lint": "pnpm build:packages && eslint .",
+    "build:packages": "turbo run build --filter=./packages/* --output-logs=errors-only",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "prettier --check . && eslint . && turbo run typecheck test build",
+    "check": "prettier --check . && pnpm lint && turbo run typecheck test build",
     "e2e": "turbo run build && pnpm --filter @pixel-atelier/e2e e2e"
   },
   "devDependencies": {

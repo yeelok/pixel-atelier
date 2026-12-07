@@ -66,6 +66,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [S
 - Office: the camera is fixed and always shows the whole floor. The Room, Follow and Fit controls and the F key are gone, and dragging, swiping, scrolling and pinching no longer pan or zoom it. The Team panel selects a person instead of following them (S4-Q60, 2026-12-04).
 
 ### Fixed
+- CI: `pnpm lint` builds the shared packages first, so type-aware lint works on a fresh checkout. CI linted before anything was built and failed with unresolved types (2026-12-07).
 - Local development: agents could run no shell command, because Claude asks before each one and a headless run can't answer, so the Engineer and Reviewer never ran the tests and QA couldn't look at the preview. Agents may now run read-only git, the npm install/test/build steps, the manifest's own commands and, for QA, `curl` to the preview's address (ADR-0008, S4-Q64, 2026-12-05).
 - Deploy: a copy of the app left running by an earlier factory process is stopped before the new copy starts, so the health check and QA no longer test the old app; another program on the port fails the start with its pid. QA shows "Checking the live app" while it checks the deployed app (S4-Q62, 2026-12-05).
 - Office: a TV plays its game only while someone sits or stands at it, and is off otherwise (S4-Q61, 2026-12-04).
