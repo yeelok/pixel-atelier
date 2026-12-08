@@ -3,6 +3,7 @@
 - Status: Proposed (made during the overnight build, 2026-12-03; needs owner review)
 - Date: 2026-12-03
 - Related: ADR-0002, ADR-0003, [architecture overview §3–5](../architecture/overview.md), FR-016, FR-018, FR-020, NFR-009
+- Revised: 2026-12-08, file table and permission modes brought in line with the code (QA plan, PM questions, gate checks; ADR-0007, ADR-0009, ADR-0011)
 
 ## Context
 ADR-0003 fixed the stack. Building the orchestrator needed smaller decisions that the overview leaves open: how the run machine and the queue cooperate, how restarts and usage limits behave, what counts as "progress" for the watchdog, and how agents hand results back to the orchestrator.
@@ -31,7 +32,7 @@ ADR-0003 fixed the stack. Building the orchestrator needed smaller decisions tha
 
 ### Agent runtime (refines ADR-0002)
 - The prompt goes to `claude -p` on **stdin**; role instructions go in `--append-system-prompt` (the generated repo keeps its own CLAUDE.md, if any).
-- Inside runner containers agents run with `--permission-mode bypassPermissions` (the container is the sandbox: non-root, no host mounts except the workspace). Local development uses `acceptEdits`.
+- Inside runner containers agents run with `--permission-mode bypassPermissions` (the container is the sandbox: non-root, no host mounts except the workspace). Local development uses `acceptEdits` with an allow-list of commands (ADR-0008), and the factory VM uses `auto` (ADR-0009).
 - **API-key fallback runs the same CLI with `ANTHROPIC_API_KEY`** instead of switching to the Agent SDK. One code path, one stream parser; the paid fallback remains a config change. Revisit if the CLI stops accepting API keys in `-p` mode.
 - The runtime **refuses to start** if `ANTHROPIC_API_KEY` is present in subscription mode, and local processes inherit only an allow-list of host variables.
 
@@ -46,7 +47,10 @@ Agents report through files, not chat output (`packages/roles/src/conventions.ts
 | `pixel-atelier.json` | Architect | install / test / build / start commands, port, health path |
 | `.pixel-atelier/test-results.json` | test command | Jest-compatible JSON report |
 | `.pixel-atelier/review.json` | Reviewer | Verdict and line-anchored findings (FR-013) |
-| `.pixel-atelier/acceptance.json` | QA | Per-criterion verdict and evidence (FR-020) |
+| `.pixel-atelier/qa-plan.json` | QA | Browser and HTTP checks per acceptance criterion; the orchestrator runs them (FR-020, FR-028, ADR-0007) |
+| `.pixel-atelier/gate-check.json` | Stage's agent | Whether the owner should look at this stage's work (FR-027, ADR-0007) |
+| `.pixel-atelier/questions.json`, `.pixel-atelier/questions/` | PM | Questions for the owner and their pictures, written instead of the spec (FR-033, ADR-0011) |
+| `coverage/coverage-summary.json` | test command | Coverage summary, if the app measures it (FR-015) |
 
 `.pixel-atelier/` is excluded from commits.
 

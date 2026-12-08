@@ -7,9 +7,12 @@ Playwright end-to-end tests. They start the **built** orchestrator and web app a
 
 The suite covers:
 
-- A greenfield run through all three gates, with an inline comment and a rework round at the spec gate.
-- The preview at the release gate, and deploying the app.
+- A greenfield run through all three gates, with an inline comment and a rework round at the spec gate, the preview at the release gate, and deploying the app.
 - The office view: canvas, list view and time-lapse replay.
+- Projects: adding one by name and starting a change from it.
+- A routine run whose gates approve themselves, and its report with QA evidence.
+- The PM's questions with pictures, answered with clicks.
+- Clearing finished runs and inbox messages.
 - No sideways scrolling at phone width.
 
 ```bash

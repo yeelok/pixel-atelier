@@ -1,6 +1,6 @@
 # PixelAtelier — Architecture Overview
 
-_Status: Draft · Last updated: 2026-12-03 · Decisions: [ADR-0002](../adr/0002-claude-auth-and-agent-runtime.md) (accepted), [ADR-0003](../adr/0003-factory-tech-stack.md) (accepted)_
+_Status: Draft · Last updated: 2026-12-08 · Decisions: [ADR-0002](../adr/0002-claude-auth-and-agent-runtime.md) (accepted), [ADR-0003](../adr/0003-factory-tech-stack.md) (accepted)_
 
 Format: [C4 model](https://c4model.com/) (Context → Container → Component), with diagrams in Mermaid.
 
@@ -92,14 +92,14 @@ flowchart LR
     api[HTTP API<br/>REST + SSE]
     pipe[Pipeline engine<br/>XState machine per run]
     sched[Scheduler<br/>pg-boss queue,<br/>concurrency = 1 on Pro]
-    rt[ModelRuntime<br/>cli-subscription · sdk-api-key]
+    rt[ModelRuntime<br/>cli-subscription · api-key]
     rm[Runner manager<br/>dockerode]
     parse[Stream parser<br/>stream-json → domain events]
     watch[Watchdog<br/>stuck & usage-limit detection]
     bus[Event bus<br/>persist + fan-out]
     gitp[GitProvider<br/>GitHub default · Bitbucket…]
     deploy[Deploy service<br/>compose + random port allocation]
-    roles[Role library<br/>prompts, skills, CLAUDE.md templates]
+    roles[Role library<br/>role and stage prompts,<br/>file conventions]
 
     api --> pipe
     pipe --> sched
@@ -118,11 +118,11 @@ flowchart LR
 
 - **Pipeline engine:** one XState machine per run (§4), persisted after every transition so a restart resumes exactly where it stopped.
 - **Scheduler:** pg-boss jobs per stage step. A singleton or concurrency key enforces NFR-009 (default 1 active agent). The limit is configurable, and temp hires appear in the office when it is > 1.
-- **ModelRuntime:** the ADR-0002 abstraction. `cli-subscription` injects `CLAUDE_CODE_OAUTH_TOKEN` and makes sure `ANTHROPIC_API_KEY` is **absent**. `sdk-api-key` is the paid fallback.
-- **Role library:** versioned prompt and config per role (PM, Architect, Engineer, QA, Reviewer, DevOps), mounted read-only into the runner as the project `CLAUDE.md` and skills.
+- **ModelRuntime:** the ADR-0002 abstraction. `cli-subscription` injects `CLAUDE_CODE_OAUTH_TOKEN` and makes sure `ANTHROPIC_API_KEY` is **absent**. `api-key` is the paid fallback: the same CLI with `ANTHROPIC_API_KEY`, not the Agent SDK (ADR-0004). `fake` runs scripted agents for tests and demos.
+- **Role library** (`packages/roles`): a system prompt and turn budget per role (PM, Architect, Engineer, QA, Reviewer, DevOps), passed with `--append-system-prompt`, plus a task prompt per stage and the files agents hand back. Nothing is mounted into the workspace, so a generated repo keeps its own `CLAUDE.md`.
 - **Watchdog:** implements FR-018:
   - same failure signature 5× → pause
-  - no progress (no new commits/test changes) for 30 min → pause
+  - no progress (no new commit, test-result change or file edit) for 30 min → pause (ADR-0004)
   - usage-limit error from the CLI → pause, then schedule a resume at the reset time
 - **Event bus:** every domain event is written to an append-only `events` table, then fanned out over SSE. The office replays from this table (time-lapse) and can be driven by recorded fixtures in tests.
 
@@ -190,16 +190,19 @@ type FactoryEvent = {
 
 | Event type | Emitted when | Office view reacts by |
 |---|---|---|
+| `project.created` / `project.deleted` | Project added / deleted | — |
 | `run.created` / `run.stage_changed` | Run queued / moves stage | Folder appears at reception / is carried to the next zone |
+| `questions.asked` / `questions.answered` | The PM asks the owner (FR-033) / the owner answers | Folder waits on your desk, like a gate |
 | `agent.status_changed` | working · thinking · waiting · stuck · idle · on_break | Status light, pose, walk to break room |
 | `agent.tool_used` | CLI emits a tool call (Edit, Bash, Read…) | Speech bubble ("Editing page.tsx"), monitor content |
 | `agent.output` | Text/terminal chunks (throttled) | Desk monitor scroll |
 | `tests.result` / `ci.result` | Test run finishes | QA lab lamp green/red, celebrate/frustrated pose |
 | `gate.opened` / `gate.decided` | Gate ready / approved or rejected | Glowing folder on your desk, inbox badge |
 | `usage.limit_hit` / `usage.resumed` | CLI reports limit / resume fires | Everyone to the break room, wall-clock countdown |
-| `usage.snapshot` | Periodic | Usage meter TV |
+| `usage.snapshot` | Plan usage figure (schema only: nothing emits it yet) | Usage meter TV shows the percentage |
 | `agent.hired` / `agent.released` | Concurrency > 1 spawns a temp engineer | Temp hire walks in / leaves |
-| `deploy.succeeded` | App healthy | Server-room LEDs, entry added to the wall of fame |
+| `deploy.succeeded` | App healthy | Entry added to the wall of fame, confetti |
+| `run.usage_updated`, `artifact.created`, `notification.created`, `preview.ready` | Run spend so far, a new document, an inbox message, the preview is up | Dashboard only |
 
 ---
 
@@ -212,11 +215,11 @@ type FactoryEvent = {
 | Generated or third-party code escaping to the host | Runner containers: non-root user, no Docker socket, no host mounts except their own workspace volume, CPU/memory limits, read-only role files. |
 | Git credential misuse | SSH keys per git service live on the VM (owner-managed, NFR-013) and are mounted read-only into the orchestrator only. Runners commit locally and the orchestrator pushes, so agents never see a key. Use a dedicated key per service, ideally a deploy key or a machine user limited to PixelAtelier's repos. The GitHub API token (NFR-014) gets the same treatment: orchestrator only, read from a file on the VM, expiry monitored. |
 | Agent reading other projects' secrets | Secrets stored encrypted in Postgres and injected per project only into that project's runner/preview/app containers. |
-| Subscription token leakage | `CLAUDE_CODE_OAUTH_TOKEN` is injected only into runner containers, never logged. Redaction runs in the stream parser. Expiry is monitored (`claude auth status`), with a warning at < 10 days. |
+| Subscription token leakage | `CLAUDE_CODE_OAUTH_TOKEN` is read from a file before each run and injected only into the agent's environment, never logged. An expired or missing login pauses the run with a notice. Not built yet: redacting secrets from agent output, and an early warning before the token expires. |
 | Accidental API billing | The runtime hard-fails if `ANTHROPIC_API_KEY` is present in `cli-subscription` mode. |
 | Someone else on the LAN approving deploys | **Accepted risk**: owner chose no login (NFR-010 withdrawn). LAN-only exposure (NFR-008). Revisit if the dashboard is ever exposed beyond the LAN. |
 | Orchestrator compromise = host root | The orchestrator never executes generated code itself, keeps a minimal dependency set, and is not reachable from runner networks. |
-| Runner network abuse | Runners on an isolated Docker network: egress to Anthropic, package registries and the git service only (allow-list via egress proxy, later hardening). |
+| Runner network abuse | Runners on their own Docker bridge network (`pixel-atelier-agents`), apart from the apps' network. It still has open internet egress: an allow-list egress proxy (Anthropic, package registries, the git service) is later hardening. |
 
 ---
 
@@ -230,7 +233,7 @@ flowchart TB
             subgraph vm[Factory VM · Ubuntu/Debian · Docker Engine<br/>suggested 8 vCPU · 32 GB · 250 GB SSD]
                 compose[[factory compose stack:<br/>web · orchestrator · postgres]]
                 dyn[[dynamic: runners · previews · deployed apps]]
-                vol[(Volumes:<br/>pg data · workspaces · sprites)]
+                vol[(Volumes:<br/>pg data · workspaces · apps)]
             end
             other[Other homelab VMs/LXCs]
         end
@@ -254,7 +257,7 @@ flowchart TB
 
 ---
 
-## 8. Planned code layout
+## 8. Code layout
 
 ```
 .
@@ -264,21 +267,22 @@ flowchart TB
 ├── packages/
 │   ├── events/              # zod event + API schemas (shared)
 │   ├── office/              # PixiJS office renderer (pure, driven by events)
-│   ├── runtime/             # ModelRuntime: cli-subscription, sdk-api-key
-│   ├── git/                 # GitProvider: github (default), bitbucket…
-│   ├── roles/               # Agent role prompts, CLAUDE.md templates, skills
-│   └── config/              # Shared tsconfig, eslint, prettier
+│   ├── runtime/             # ModelRuntime: Claude Code CLI (subscription or API key), fake
+│   ├── git/                 # GitProvider: GitHub (only adapter so far)
+│   ├── roles/               # Agent role and stage prompts, file conventions, app manifest
+│   └── config/              # Shared tsconfig (ESLint and Prettier config are at the root)
 ├── images/
 │   └── factory-runner/      # Dockerfile for runner containers
 ├── assets/
-│   └── sprites/             # AI-generated pixel-art + sprites.json manifest
+│   └── sprites/             # Empty: reserved for generated sprites (Q-007); art is in packages/office
 ├── deploy/
-│   └── compose.yaml         # Factory VM stack
+│   ├── vm/                  # Factory VM: install script, systemd units, Postgres compose (ADR-0009)
+│   └── compose.yaml         # All-in-containers stack (SANDBOX=docker)
 ├── .github/
 │   └── workflows/           # Factory CI (lint, typecheck, test, build)
 ├── docs/                    # (this folder)
 └── tests/
-    └── e2e/                 # Playwright dashboard tests
+    └── e2e/                 # Playwright tests of the whole factory
 ```
 
 ---

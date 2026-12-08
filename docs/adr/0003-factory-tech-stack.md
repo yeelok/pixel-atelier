@@ -3,6 +3,11 @@
 - Status: Accepted (2026-12-03)
 - Date: 2026-12-03 (revised same day after owner feedback: GitHub for factory and generated apps, direct ports instead of a proxy, no login, Proxmox VM)
 - Related: NFR-006, ADR-0002, [architecture overview](../architecture/overview.md)
+- As built (2026-12-08), where the code differs from the table below:
+  - Office view: plain PixiJS 8 without `@pixi/react`, and no sprite manifest: the art is text pixel grids in code ([ADR-0006](0006-office-renderer.md)).
+  - Dashboard: shadcn/ui in spirit only, a few Tailwind components in `components/ui.tsx` ([progress.md](../progress.md)).
+  - Factory deploy: on the VM the orchestrator and dashboard run as systemd user services and only Postgres runs in compose; agents run on the VM and apps from their own `Dockerfile` or `compose.yaml` ([ADR-0009](0009-agents-on-the-factory-vm.md), [ADR-0010](0010-compose-apps.md)).
+  - GitHub token: there is no expiry warning yet.
 
 ## Context
 PixelAtelier itself (not the apps it generates) must be built in TypeScript (NFR-006). It runs as a single-user service in a dedicated VM on the owner's Proxmox host (NFR-004), LAN-only, no login (NFR-008). The factory's own source lives in a private GitHub repo (NFR-011). Generated apps go to hosted git (GitHub by default, NFR-003). Previews and apps are reached directly by port, with no proxy (NFR-012). It drives Claude Code CLI agents in per-run Docker containers (ADR-0002, NFR-007). It must survive restarts and queue work across Pro usage windows (NFR-005, NFR-009). It also needs a real-time event feed (FR-022) and a pixel-art 2.5D office view (FR-021).

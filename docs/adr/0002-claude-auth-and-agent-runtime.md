@@ -2,6 +2,7 @@
 
 - Status: Accepted (2026-12-03)
 - Date: 2026-12-03
+- As built (2026-12-08): the fallback mode is called `api-key` and runs the same Claude Code CLI with `ANTHROPIC_API_KEY`, not the Agent SDK ([ADR-0004](0004-orchestrator-internals.md), Proposed). A third mode, `fake`, runs scripted agents for tests and demos.
 
 ## Context
 NFR-005 asks to use the owner's Claude subscription rather than a metered API. NFR-006 assumed the TypeScript Claude Agent SDK. Research ([2026-12-03](../research/2026-12-03-claude-subscription-auth.md)) found that subscription OAuth is intended for the unmodified Claude Code binary, that Agent SDK products should use API keys, and that `-p` will default to `--bare` (API-key-only) in a future release.

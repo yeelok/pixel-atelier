@@ -1,6 +1,6 @@
 # Build Progress
 
-_Living log for the overnight MVP build on branch `claude/factory-mvp`. Newest first inside each section._
+_Living log of the MVP build, started on branch `claude/factory-mvp` and now on `main`. Newest first inside each section._
 
 ## Status
 
@@ -13,7 +13,7 @@ _Living log for the overnight MVP build on branch `claude/factory-mvp`. Newest f
 | 5 | GitProvider (GitHub) | Done (Octokit, mocked fetch in tests) |
 | 6 | Port allocator + deploy | Done (preview + deploy services, Docker and local containers) |
 | 7 | Web dashboard + gate views | Done (dashboard, run page, spec/design/release gates with inline comments) |
-| 8 | Office view (placeholder sprites) | Done (all six office slices; placeholder art drawn in code) |
+| 8 | Office view | Done (all six office slices; our own art drawn in code, S3-Q40) |
 | 9 | Playwright e2e | Done (`pnpm e2e`, separate CI job not yet seen running) |
 
 ## Decisions made without the owner

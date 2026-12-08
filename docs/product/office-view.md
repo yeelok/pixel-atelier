@@ -1,6 +1,6 @@
 # Office View — Concept & Ideas
 
-_Status: Ideas (brainstorm) · Last updated: 2026-12-03 · Requirement: FR-021_
+_Status: Built (the brainstorm below is kept for reference; the decisions at the top and [ADR-0006](../adr/0006-office-renderer.md) describe the code) · Last updated: 2026-12-08 · Requirement: FR-021_
 
 > **Decided 2026-12-03:**
 > - Visual style: **top-down pixel art**, seen from slightly above, in the style of [pixtuoid](https://github.com/pixtuoid/pixtuoid): window wall with a city skyline, wooden desks, chibi characters with name tags (S3-Q39, replaces the earlier isometric 2.5D choice). Rendered with PixiJS ([ADR-0006](../adr/0006-office-renderer.md)).
@@ -9,7 +9,7 @@ _Status: Ideas (brainstorm) · Last updated: 2026-12-03 · Requirement: FR-021_
 > - MVP polish: **full** — all of §2–§5.
 > - Art: **our own original sprites**, stored as text pixel grids in `packages/office/src/sprites.ts` (S3-Q40). AI-generated sprites may replace them later (Q-007).
 
-An animated 2.5D/3D "virtual office" in the dashboard. Each agent is an employee at a desk, and you can see at a glance who is doing what, where each job is, and what needs you.
+An animated top-down pixel-art "virtual office" in the dashboard (first imagined as 2.5D/3D). Each agent is an employee at a desk, and you can see at a glance who is doing what, where each job is, and what needs you.
 
 ## 1. Core metaphor: the pipeline is the office floor
 
@@ -132,10 +132,10 @@ With Pro, usually **one agent works at a time**, so the office shows that honest
 
 **Key architectural point:** the office is just a **renderer of the orchestrator's event stream**:
 
-- The backend emits structured events over WebSocket/SSE, for example:
+- The backend emits structured events over SSE (the full list is in [architecture overview §5](../architecture/overview.md#5-event-model-fr-022)), for example:
   - `agent.status_changed`
   - `agent.tool_used`
-  - `job.stage_changed`
+  - `run.stage_changed`
   - `gate.opened`
   - `usage.limit_hit`
 - The 3D scene, the 2D list view and the notifications all subscribe to the same events.
@@ -158,9 +158,11 @@ All open choices are decided (see top of file). Remaining question: whether an i
 
 ## 9. AI-generated sprite pipeline (notes)
 
+> Not in use. These notes are for when an image tool is picked (Q-007). Today all art is drawn in code in `packages/office/src/sprites.ts`, and `assets/sprites/` is empty, reserved for generated sprites.
+
 - Fix a **style guide first**:
   - one palette (e.g. 32 colours)
-  - one tile size (the office uses 16×16 floor tiles and 12×17 characters, scaled up pixel for pixel)
+  - one tile size (the office uses 16×16 floor tiles and 20×24 characters, scaled up pixel for pixel)
   - consistent light direction
 - Generate base sprites, then **clean up and quantize** to the palette. Sprite sheets need consistent frames:
   - walk: 4 directions × 4 frames
