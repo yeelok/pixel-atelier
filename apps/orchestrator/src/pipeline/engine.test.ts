@@ -241,11 +241,17 @@ describe('watchdog (FR-018)', () => {
 
 describe('usage limits', () => {
   it('pauses on a usage limit, sends everyone on break and auto-resumes at reset', async () => {
+    // The reset time is set when the limit is hit, not when the test starts: a slow harness
+    // start-up would otherwise put it in the past, and the run would resume straight into the
+    // limit again until the test timed out.
+    const WINDOW_MS = 500;
     let limited = true;
-    const resetsAt = new Date(Date.now() + 150);
-    const executor = new ScriptedExecutor().on('spec', () =>
-      limited ? { type: 'usage_limit', resetsAt } : { type: 'done' },
-    );
+    let resetsAt = new Date(0);
+    const executor = new ScriptedExecutor().on('spec', () => {
+      if (!limited) return { type: 'done' };
+      resetsAt = new Date(Date.now() + WINDOW_MS);
+      return { type: 'usage_limit', resetsAt };
+    });
     h = await createHarness({ executor });
     const run = await h.engine.createRun(greenfield);
     await h.settle();
@@ -257,7 +263,7 @@ describe('usage limits', () => {
     expect(h.events.some((e) => e.type === 'usage.limit_hit')).toBe(true);
 
     limited = false;
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, Math.max(0, resetsAt.getTime() - Date.now()) + 100));
     await h.settle();
     expect((await h.store.getRun(run.id))?.stage).toBe('gate_spec');
     expect(h.events.some((e) => e.type === 'usage.resumed')).toBe(true);
