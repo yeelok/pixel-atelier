@@ -92,6 +92,7 @@ Requirements: Node.js 24 (`.nvmrc`), with pnpm managed by Corepack (version pinn
 ```bash
 corepack enable          # once: puts the pinned pnpm on your PATH
 pnpm install
+pnpm --filter @pixel-atelier/orchestrator exec playwright-core install chromium   # once: QA's browser, used by tests
 pnpm check               # format check, lint, typecheck, test, build
 pnpm e2e                 # browser tests (builds first)
 ```
